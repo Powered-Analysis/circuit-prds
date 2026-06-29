@@ -1,0 +1,147 @@
+# Circuit v1 — PRD 5: Prose-Native Reviewer Specifications (Categories 1–3)
+
+#### tl;dr
+
+PRD 5 specifies the three prose-native critique reviewers shipping in v1: **Measurement**, **Selection Bias**, and **Correlation vs. Causation**. These reviewers can do their job from the text of an analysis alone — no dataset access, no computation — so they ship as full-confidence findings, without the limitation framing PRD 6's computation-native reviewers carry. Each conforms to the same opaque async function interface as all other reviewers (PRD 4), is invoked in Phase 2 parallel fan-out, and returns structured output via Anthropic's native structured outputs (`output_config.format`) — a `findings` array (empty for a clean review, which serves as the explicit no-findings signal). Reviewers run with adaptive thinking + `effort: high` (per PRD 3) as a reasoning aid, and emit a `reasoning_summary` field in their structured output for the Phase 3 chat agent.
+
+------
+#### Goals
+
+##### Business Goals
+
+* Deliver three high-confidence reviewers in v1 that ship at *full confidence* — Measurement, Selection Bias, and Correlation vs. Causation are detectable from text alone.
+* Establish the canonical reviewer-prompt pattern (system prompt + structured output schema including an emitted `reasoning_summary` field) that PRD 6 and any future reviewers follow.
+* Pass the PRD 7 evaluation harness against the ground-truth corpus at recall targets sufficient to validate prose-only detection of these categories.
+* Produce per-reviewer cost and latency baselines (`reviewer_log.tokens_in/out/latency_ms`) to inform model selection across the engine.
+
+##### User Goals
+
+* When an analysis contains a measurement issue, selection bias, or correlation/causation conflation, get a clear plain-English finding that names the issue, quotes the offending passage, and gives a clear next step (detailed remediation prompts are generated on demand via the chat agent, PRD 4b).
+* When an analysis is clean in a category, see a meaningful no-findings outcome (not a silent gap) that the chat agent can elaborate on.
+* Findings are usable as-is for stakeholder communication — non-technical, non-jargon, direct.
+
+##### Non-Goals
+
+* No code execution, dataset access, or statistical computation — those belong to PRD 6 (text-limited in v1).
+* No input validation or gating — Gate 1 (PRD 2) and Gate 2 (PRD 4a) have already passed by the time these run.
+* No domain/methodology extraction — done once by the context reviewer; reviewers consume what's handed to them.
+* No user interaction — chat agent (PRD 4b) handles all post-report dialogue.
+* No report-level fields (verdict, finding_count, highest_severity) — those are computed by the dispatcher aggregator.
+* No cross-category flagging — overlap is acceptable and resolved at the report level, not by inter-reviewer coordination.
+
+-----
+#### User Stories
+
+**User**
+
+* As a user, when my analysis defines a metric in a way that doesn't actually measure what it claims (e.g., "engagement" = raw login count), I want the Measurement reviewer to flag the mismatch with a quote and a fix-it prompt.
+* As a user, when my analysis draws conclusions from a non-representative sample (e.g., "we surveyed our power users to learn what all users want"), I want the Selection Bias reviewer to flag the sampling problem and tell me what would make it defensible.
+* As a user, when my analysis says one thing *caused* another based only on correlation (e.g., "the campaign drove the lift"), I want the Correlation vs. Causation reviewer to flag the causal claim and give me softened language for stakeholders.
+* As a user whose analysis is clean in a category, I want the no-findings outcome to be meaningful and explainable when I ask the chat agent.
+
+**Circuit developer / evaluator**
+
+* As a developer, I want all three reviewers behind the same async interface so the dispatcher needs no per-reviewer logic.
+* As an evaluator, I want exact PRD 3 per-finding schema conformance so the PRD 7 harness can compare reviewer output to ground-truth labels via SQL.
+* As an evaluator, I want substantive (non-boilerplate) reasoning summaries so I can audit false positives and false negatives.
+
+-----
+#### Functional Requirements
+
+* **Measurement Reviewer Scope** (Priority: P0) — checks whether metrics, variables, and quantities support the conclusions drawn. Failure modes:
+  * **Construct-measure mismatch** — names a concept but operationalizes with a metric that doesn't measure it (e.g., engagement = logins).
+  * **Proxy without acknowledgment** — proxy treated as the underlying construct with no caveat.
+  * **Definitional ambiguity** — key term used without a clear definition; conclusion depends on unstated interpretation.
+  * **Aggregation-level mismatch** — metric defined at one level interpreted at another without acknowledging the change.
+  * **Composite metric opacity** — composite/scored metric cited without explaining its components.
+  * Out of scope: sampling errors (Selection Bias) and causal claims (Correlation vs. Causation).
+* **Selection Bias Reviewer Scope** (Priority: P0) — checks whether the sample supports the population conclusion. Failure modes:
+  * **Non-representative sample**, **survivorship bias**, **self-selection**, **channel/source bias**, **cohort-cutoff bias**, **exclusion criteria that bias the conclusion**.
+  * Selection bias is multi-source by nature — a single analysis can contain multiple distinct selection bias issues. The reviewer must surface all distinct issues as separate findings (not a consolidated catch-all).
+  * Out of scope: metric definition (Measurement) and causal claims (Correlation vs. Causation).
+* **Correlation vs. Causation Reviewer Scope** (Priority: P0) — checks whether causal claims are supported by appropriate evidence. Failure modes:
+  * **Causal language on correlational evidence**, **missing confounders**, **reverse causality**, **selection-on-outcome dressed as causation**, **post-hoc inference from a single event**, **spurious time-series correlation**.
+  * **Common remediation framing** — offer language that softens the claim into a defensible correlational one (e.g., "We see a strong association between X and Y, but a controlled test would be needed to confirm causation").
+  * Out of scope: metric definition (Measurement) and sampling (Selection Bias).
+* **Structured Output Contract** (Priority: P0)
+  * Returns via Anthropic's native structured outputs (`output_config.format` + per-reviewer JSON schema); `findings` is an array that may be empty. Reviewers run with **adaptive thinking + `effort: high`** (per PRD 3) as a reasoning aid, and the schema includes a required, non-empty `reasoning_summary` field the reviewer writes to record how it reasoned. An empty `findings` array paired with a substantive `reasoning_summary` is the explicit no-findings signal — essential because the chat agent reads all 7 reasoning summaries as Phase 3 context and must be able to explain a clean category. The `reasoning_summary` is persisted to `reviewer_log.reasoning_summary`; an empty value is a Pydantic validation failure handled by the standard single-retry path (PRD 4). `additionalProperties: false` is required on all schema objects.
+  * On API error (5xx/timeout), `stop_reason: refusal`, or Pydantic validation failure (enum membership, severity range), the dispatcher performs a single immediate retry (PRD 4). On second failure, log as `api_error` and mark unavailable.
+  * Schema structure is guaranteed by native structured outputs; the dispatcher's Pydantic validation is a semantic safety net (not a schema enforcer).
+* **Per-Finding Output Conformance** (Priority: P0) — every finding must match the PRD 3 per-finding schema:
+  * `error_category` — `measurement` | `selection_bias` | `correlation_causation`. Reviewer must populate its own category.
+  * `severity` — `critical` | `standard` per PRD 3 taxonomy (see Severity Calibration below).
+  * `remediation_outlook` — a short, free-form, plain-language read on how hard the finding is to fix, from trivial to "cannot be remedied through ordinary revision." Replaces the former Friction enum; user-facing.
+  * `not_fixable` (boolean) — `true` only when the finding is fundamentally unresolvable through ordinary revision (see Unfixability Calibration below). Defaults `false`. A finding that is both `critical` and `not_fixable` is what drives a report-level Walk Away verdict (PRD 3), so set it precisely and sparingly.
+  * `evidence` — direct quote preferred over paraphrase.
+  * `plain_english_explanation` — 2–5 sentences, no jargon, written for non-technical BizOps/RevOps/CoS leaders. Explains *why this matters in business terms*.
+  * `next_step` — brief guidance (1–2 sentences) on how to address the finding, per PRD 3. Detailed remediation prompts are generated on demand via the chat agent (PRD 4b), not embedded in the finding. No stakeholder-communication statement is generated here — that path lives in the chat agent (PRD 4b).
+  * `reasoning_summary` (reviewer-level, not per-finding) — a required, non-empty emitted field (per PRD 3) recording how the reviewer reasoned, internal-only, read by the chat agent in Phase 3.
+* **Severity Calibration** (Priority: P0)
+  * **Critical** — the error invalidates the core conclusion; the user should not act on the analysis as-is.
+    * *Measurement:* headline metric doesn't measure what the conclusion claims.
+    * *Selection Bias:* sample structurally cannot support the conclusion.
+    * *Correlation vs. Causation:* a causal recommendation rests on purely correlational evidence with an identified plausible confounder.
+  * **Standard** — meaningful uncertainty or methodological/best-practice weakness; conclusion may still be usable with caveats.
+    * *Measurement:* proxy used without acknowledgment but directionally aligned; composite cited without explaining components but conclusion doesn't hinge on it.
+    * *Selection Bias:* imperfect representativeness with identifiable bias direction; mentioned-but-unjustified exclusion unlikely to shift the conclusion.
+    * *Correlation vs. Causation:* causal language used in passing without the conclusion hinging on it.
+* **Unfixability Calibration** (Priority: P0) — the `not_fixable` flag is reserved for findings the analysis cannot recover from through ordinary revision, no matter how it is reworked. It is *not* "hard to fix" and *not* "can't be verified from text" — those are captured by `remediation_outlook` and by severity. Set `not_fixable = true` only when the conclusion is structurally unsupportable, e.g.:
+  * *Measurement:* the analysis never measured the construct its question asks about, so no re-cut of the existing data can answer it.
+  * *Selection Bias:* the sample cannot in principle represent the population the conclusion is about, and no available reweighting fixes it.
+  * *Correlation vs. Causation:* the causal claim is unfalsifiable from the data collected and no observational adjustment recovers it.
+  * When in doubt, leave `not_fixable = false`: most findings — even Critical ones — are remediable by collecting better data, re-running, or softening the claim, and should route to Needs Revision rather than Walk Away.
+* **Confidence Calibration** (Priority: P1) — err toward **higher precision over higher recall**. A false positive erodes trust faster than a missed finding the user never sees.
+  * System prompt instructs reviewers to flag only when evidence is directly present in the submission.
+  * Prefer lower severity with caveats over higher severity with weaker evidence.
+  * Return an empty `findings` array when ambiguous rather than emitting a low-confidence finding.
+* **Reviewer Interface Conformance** (Priority: P0)
+  * Standard async signature: `async def review(input: ValidatedInput) -> ReviewerResult`. Input is the context reviewer's one-time extraction (attachments parsed once and held in memory, plus the pasted text) and its structured fields only (`analysis_domain`, `analysis_type`, `extracted_context`) — not raw attachments re-read per reviewer, and not the context reviewer's `reasoning_summary` — handed off in-memory by the dispatcher.
+* **Reasoning Summary Quality** (Priority: P0) — instruct the reviewer (via the system prompt) to write the emitted `reasoning_summary` field so it is usable by the chat agent:
+  * Substantive — describe what was checked, what evidence was considered, why the conclusion was reached.
+  * Plain-language — the chat agent uses the reasoning summary to answer in plain English; jargon leaks.
+  * Specific to the submission — reference specific phrases or values, not abstract descriptions.
+  * For empty-findings returns — describe what the reviewer checked and ruled out.
+
+-----
+#### User Experience
+
+The three reviewers are invisible to users as discrete components. The user sees findings tagged with `error_category` values, rendered per PRD 10's report UI alongside PRD 6 findings.
+
+**Happy path** — progress indicator while reviewers run; findings appear in the report sorted per PRD 3; these three categories carry no per-finding limitation note (unlike PRD 6's reviewers).
+
+**Unhappy path** — if a reviewer fails or times out, the category is marked unavailable in the report. If the user asks the chat agent about the unavailable category, it acknowledges the failure and may suggest resubmission. A failed or timed-out category is surfaced explicitly as a labeled placeholder — the technical-failure outcome state per PRD 3's per-category outcome states — never silently omitted.
+
+-----
+#### Technical Considerations
+
+* Each reviewer is a direct Anthropic API call with a category-specific system prompt, a per-reviewer JSON schema via native structured outputs, and the context reviewer's one-time extraction (parsed once, held in memory) plus its structured fields (`analysis_domain`, `analysis_type`, `extracted_context`) — not raw attachments re-read per reviewer, not the context reviewer's `reasoning_summary` — as user-prompt content.
+* Each system prompt must accomplish: scope definition (with explicit cross-references to the other reviewers), failure-mode enumeration with concrete examples, evidence requirement, structured output schema enforcement, severity calibration anchors, plain-English style for non-technical leaders, and guidance on using context reviewer output without inventing findings from it.
+* Each reviewer should produce consistent output across runs of the same input — low temperature, deterministic structured output where possible.
+* The three reviewers should share a common prompt header (style guidelines, structured output schema, schema reminder) and differ only in the category-specific portion. Reduces drift, single place to iterate style or schema changes.
+* Schema structure is guaranteed by native structured outputs; the dispatcher's Pydantic validation is a semantic safety net, not a schema enforcer. Semantic validation error rate >1% per reviewer (wrong enum value, out-of-range severity) signals a prompt quality issue.
+* Per-reviewer latency target: median <30s, p95 <60s (per PRD 4). Reviewers run in parallel; these three shouldn't be the bottleneck.
+* No additional PII created. `findings` and `reasoning_summary` may quote user content; covered by PRD 9's 12-month anonymization (PII on `submissions.user_id` is nulled; `reviewer_log` rows are preserved).
+
+-----
+#### Integration Points
+
+* **PRD 2 (Input Handling)** — reviewers receive the validated input object via the dispatcher; trust that structural validation passed.
+* **PRD 3 (Report Output & Severity Taxonomy)** — defines the per-finding schema and severity taxonomy these reviewers populate.
+* **PRD 4 (Async Dispatch)** — invokes reviewers in Phase 2 fan-out, enforces schema conformance via Pydantic, writes to `reviewer_log`, aggregates findings.
+* **PRD 4a (Context Reviewer)** — output handed to each reviewer as user-prompt context (in-memory from the dispatcher).
+* **PRD 4b (Chat Agent)** — reads each reviewer's `reasoning_summary` as Phase 3 session context.
+* **PRD 6 (Computation-Native Reviewers)** — shares the same interface, structured output contract, schema, and `reviewer_log` write path; differs only in that PRD 6 reviewers add per-finding limitation framing. Whatever prompt patterns converge here should be reused.
+* **PRD 7 (Evaluation Framework)** — runs SQL queries against `reviewer_log` to compute per-reviewer recall, precision, F1 against the ground-truth corpus. Corpus must include single-error, co-occurrence, and adversarial cases per category.
+* **PRD 9 (Data Logging & Privacy)** — defines `reviewer_log` schema, write timing, and retention.
+* **Anthropic API** — direct call per reviewer; native structured outputs (`output_config.format`) enforce schema structure; Pydantic enforces semantic conformance.
+
+---
+#### Outstanding Questions
+
+* **Failure-mode prioritization per category** — Nicky's SME review needed to confirm which failure modes are realistic to detect from text alone with v1 reliability. The lists above are first cuts.
+* **`not_fixable` precision** — a false `not_fixable` on a Critical finding produces a false Walk Away (the costliest possible verdict error). The unfixability anchors above are a first cut; calibrate precision against the PRD 7 corpus and tighten the prompt before relying on the flag.
+* **Per-reviewer recall target** — proposed >70% recall on labeled positives per category; needs SME confirmation against the PRD 7 corpus.
+* **Per-reviewer token-cost budget** — unknown until first prompt drafts are sized.
+* **Reverse causality / selection-on-outcome detection reliability** — may need to defer specific failure modes to v2 if text-only precision is poor against the corpus.
+* **Domain-specific edge cases** — e.g., legitimate exclusion criteria in clinical analysis that look like Selection Bias. Likely v2 calibration.
+* **`reasoning_summary` quality metric** — the technical metric is "100% of success/no_findings rows have a non-empty `reasoning_summary`." Non-emptiness is enforced at the schema/validation layer; whether to add a stronger substantive-quality check (beyond non-empty) is deferred to the PRD 7 eval.
