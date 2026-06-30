@@ -73,7 +73,7 @@ PRD 5 specifies the three prose-native critique reviewers shipping in v1: **Meas
   * `remediation_outlook` — a short, free-form, plain-language read on how hard the finding is to fix, from trivial to "cannot be remedied through ordinary revision." Replaces the former Friction enum; user-facing.
   * `not_fixable` (boolean) — `true` only when the finding is fundamentally unresolvable through ordinary revision (see Unfixability Calibration below). Defaults `false`. A finding that is both `critical` and `not_fixable` is what drives a report-level Walk Away verdict (PRD 3), so set it precisely and sparingly.
   * `evidence` — direct quote preferred over paraphrase.
-  * `plain_english_explanation` — 2–5 sentences, no jargon, written for non-technical BizOps/RevOps/CoS leaders. Explains *why this matters in business terms*.
+  * `explanation` — 2–5 sentences, no jargon, written for non-technical BizOps/RevOps/CoS leaders. Explains *why this matters in business terms*.
   * `next_step` — brief guidance (1–2 sentences) on how to address the finding, per PRD 3. Detailed remediation prompts are generated on demand via the chat agent (PRD 4b), not embedded in the finding. No stakeholder-communication statement is generated here — that path lives in the chat agent (PRD 4b).
   * `reasoning_summary` (reviewer-level, not per-finding) — a required, non-empty emitted field (per PRD 3) recording how the reviewer reasoned, internal-only, read by the chat agent in Phase 3.
 * **Severity Calibration** (Priority: P0)
