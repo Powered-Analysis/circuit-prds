@@ -1,0 +1,20 @@
+name: Notify circuit of PRD changes
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger submodule sync in circuit
+        env:
+          GH_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+          PRDS_SHA: ${{ github.sha }}
+        run: |
+          gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            /repos/Powered-Analysis/circuit/dispatches \
+            -f event_type=prds-updated \
+            -f client_payload[sha]="$PRDS_SHA"
