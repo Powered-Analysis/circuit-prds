@@ -127,7 +127,7 @@ PRD 8: Rate Limiting & Request Lifecycle
 
 PRD 9: Data Logging & Privacy
 
-* Owns the authoritative logging schema for all Circuit tables: `submissions` (parent, one row per submission) plus the children `submission_text` (raw pasted text), `critique_log` (report-level data only — no `final_report` blob, XC-1), `context_log` (context reviewer output), `reviewer_log` (one row per critique reviewer per submission), `submission_attachments` (one row per uploaded file), `chat_log` (one row per follow-up turn), and `user_feedback` (thumbs up/down on findings and chat messages).
+* Owns the authoritative logging schema for all Circuit tables: `submissions` (parent, one row per submission) plus the children `submission_text` (raw pasted text), `critique_log` (report-level data only — no `final_report` blob, XC-1), `context_log` (context reviewer output), `reviewer_log` (one row per critique reviewer per submission), `submission_attachments` (one row per uploaded file), `chat_log` (one row per follow-up turn), and `user_feedback` (thumbs up/down on findings and chat messages), plus the standalone content-addressed `prompts` registry (one row per distinct reviewer prompt, keyed by `prompt_hash` — not a child of `submissions`, and exempt from the retention scrub).
 * Logging is mandatory with disclosure for v1. May shift to opt-in for v2.
 * Details data retention practices and privacy policy requirements.
 * Specifies all in-product disclosure requirements for users at the point of submission.
