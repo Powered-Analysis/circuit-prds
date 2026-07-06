@@ -1,0 +1,168 @@
+name: PRD Propagation
+
+# Runs once per day and checks whether any changes in v1/
+# have been quiet for 1 hour. If so, runs Claude to propagate the changes,
+# resolve outstanding questions, and update the trackers — then opens one PR.
+# New PRD commits close the existing (now-stale) PR so there is always ≤ 1 open.
+#
+# Baseline tag: prd-propagation-baseline
+#   - Set to HEAD on first run (bootstrap). Never advances here.
+#   - Advances only when a prd-propagation PR is merged (prd-propagation-baseline.yml).
+#   - Claude always reviews baseline..LATEST, so unmerged work is never lost.
+#
+# Timer: resets with every new commit touching v1/.
+
+on:
+  schedule:
+    # Poll once per day at 00:00 UTC. Gate logic decides whether to actually act.
+    # 0 0 = minute 0 of hour 0; * * * = every day, month, weekday.
+    - cron: '0 0 * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: prd-propagation
+  cancel-in-progress: false  # Never overlap runs; let a running job finish.
+
+jobs:
+  propagate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # Push baseline tag, let action create branch + commit
+      pull-requests: write  # Open / close PRs, add labels
+
+    steps:
+      - name: Checkout (full history + tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Gate — debounce and stale-PR lifecycle
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # workflow_dispatch bypasses the 1-hour debounce — explicit manual runs always proceed.
+          MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+
+          # ── 1. Resolve baseline ─────────────────────────────────────────────
+          if ! git rev-parse --verify refs/tags/prd-propagation-baseline > /dev/null 2>&1; then
+            echo "Bootstrap: no baseline tag exists. Creating at HEAD and exiting."
+            git tag prd-propagation-baseline HEAD
+            git push origin prd-propagation-baseline
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BASELINE=$(git rev-parse prd-propagation-baseline)
+          echo "baseline=$BASELINE" >> "$GITHUB_OUTPUT"
+
+          # ── 2. Latest commit touching v1/ ───────────────────────
+          LATEST=$(git log -n1 --format='%H' -- v1/)
+          if [ -z "$LATEST" ]; then
+            echo "No commits found under v1/. Exiting."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LATEST_TIME=$(git log -n1 --format='%ct' -- v1/)
+          NOW=$(date +%s)
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "Latest PRD commit: $LATEST ($(date -d @$LATEST_TIME -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -r $LATEST_TIME -u +%Y-%m-%dT%H:%M:%SZ))"
+
+          # ── 3. Nothing unprocessed? ──────────────────────────────────────────
+          if [ "$LATEST" = "$BASELINE" ]; then
+            echo "Latest PRD commit equals baseline — nothing to reconcile."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # ── 4. Debounce — 1-hour quiet period ───────────────────────────────
+          # Skipped for workflow_dispatch: manual runs always proceed immediately.
+          if [ "$MANUAL_RUN" != "true" ]; then
+            ELAPSED=$(( NOW - LATEST_TIME ))
+            if [ "$ELAPSED" -lt 3600 ]; then
+              REMAINING=$(( 3600 - ELAPSED ))
+              echo "Quiet period not reached ($ELAPSED s elapsed, $REMAINING s remaining). Exiting."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            echo "Manual run — skipping 1-hour debounce."
+          fi
+
+          # ── 5. Open PR lifecycle — exit if current, close if stale ──────────
+          # One API call covers both: if SHA matches LATEST the run is redundant;
+          # if it doesn't, the PR is stale and must be closed before a fresh one opens.
+          OPEN_PR=$(gh pr list \
+            --label prd-propagation \
+            --state open \
+            --json number,body \
+            --jq '.[0]' || echo "")
+
+          if [ -n "$OPEN_PR" ] && [ "$OPEN_PR" != "null" ]; then
+            PR_NUM=$(echo "$OPEN_PR" | jq -r '.number')
+            STAMPED_SHA=$(echo "$OPEN_PR" | jq -r '.body' | grep -oP '(?<=analyzed-sha: )[\da-f]+' || true)
+
+            if [ "$STAMPED_SHA" = "$LATEST" ]; then
+              echo "PR already open for latest SHA $LATEST. Exiting."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            else
+              echo "Closing stale PR #$PR_NUM (stamped $STAMPED_SHA != latest $LATEST)"
+              gh pr close "$PR_NUM" \
+                --delete-branch \
+                --comment "Superseded by newer PRD commits. This PR is now stale — a fresh reconciliation will run after a 1-hour quiet period."
+            fi
+          fi
+
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build diff context file
+        if: steps.gate.outputs.should_run == 'true'
+        env:
+          BASELINE: ${{ steps.gate.outputs.baseline }}
+          LATEST:   ${{ steps.gate.outputs.latest }}
+        run: |
+          set -euo pipefail
+
+          CHANGED=$(git diff --name-only "$BASELINE" "$LATEST" -- v1/ | sort)
+          PATCH=$(git diff "$BASELINE" "$LATEST" -- v1/)
+
+          # Write run-specific context (diff + metadata) to a file the action can read.
+          # Keeping it out of the step output avoids Linux's argument list size limit,
+          # which is hit when a large diff gets expanded as an environment variable.
+          # This file is gitignored so Claude won't commit it.
+          {
+            echo "---"
+            echo "## Run metadata"
+            echo ""
+            echo "analyzed-sha: $LATEST"
+            echo "baseline-sha: $BASELINE"
+            echo ""
+            echo "### Changed files (v1/)"
+            echo ""
+            if [ -z "$CHANGED" ]; then
+              echo "(none detected — diff may span deleted/renamed files)"
+            else
+              echo "$CHANGED" | while read -r f; do echo "- $f"; done
+            fi
+            echo ""
+            echo "### Git diff (baseline → latest)"
+            echo ""
+            echo '```diff'
+            echo "$PATCH"
+            echo '```'
+          } > .github/prd-propagation-context.md
+
+      - name: Run Claude — propagate, resolve questions, update trackers
+        if: steps.gate.outputs.should_run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Read `.github/prd-propagation-prompt.md` for your task instructions.
+            Read `.github/prd-propagation-context.md` for the run-specific context (changed files, diff, and analyzed-sha).
+            Then follow the instructions.
+          claude_args: "--model claude-opus-4-8 --effort high --allowedTools 'Edit,Write,Read,Bash(git *),Bash(gh *)'"
+          show_full_output: "true"

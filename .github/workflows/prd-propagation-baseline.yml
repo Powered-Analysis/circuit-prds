@@ -1,0 +1,66 @@
+name: PRD Propagation — Advance Baseline on Merge
+
+# When a prd-propagation PR is merged, advance the baseline tag to the
+# merge commit. Using the merge commit (not the analyzed-sha from the PR body)
+# ensures the propagation workflow doesn't re-fire on its own output — the
+# merged PR itself touches v1/, so LATEST would exceed the old
+# analyzed-sha and trigger a spurious re-run. This is the ONLY place the
+# baseline ever moves. Closing a PR without merging leaves it unchanged.
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      analyzed_sha:
+        description: "SHA to tag as the new baseline (e.g. 01aa223b)"
+        required: true
+
+jobs:
+  advance-baseline:
+    # On PR close: only fire when a prd-propagation PR is actually merged.
+    # On manual dispatch: always run (no label check needed).
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       contains(github.event.pull_request.labels.*.name, 'prd-propagation'))
+
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Checkout only; tag write uses WORKFLOW_PAT via GH_TOKEN override
+
+    steps:
+      - name: Checkout (full history + tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Resolve target SHA
+        id: resolve
+        env:
+          DISPATCH_SHA: ${{ github.event.inputs.analyzed_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          TARGET=$( [ "$EVENT_NAME" = "workflow_dispatch" ] && echo "$DISPATCH_SHA" || echo "$MERGE_SHA" )
+          echo "Target SHA: $TARGET"
+          echo "sha=$TARGET" >> "$GITHUB_OUTPUT"
+
+      - name: Advance baseline tag
+        env:
+          TARGET_SHA: ${{ steps.resolve.outputs.sha }}
+          WORKFLOW_PAT: ${{ secrets.WORKFLOW_PAT }}
+        run: |
+          set -euo pipefail
+          OLD=$(git rev-parse prd-propagation-baseline 2>/dev/null || echo "(none)")
+          FULL_SHA=$(git rev-parse "$TARGET_SHA")
+
+          # git push is blocked for tags spanning workflow-file commits; use the REST API instead.
+          GH_TOKEN="$WORKFLOW_PAT" gh api -X PATCH \
+            "repos/${{ github.repository }}/git/refs/tags/prd-propagation-baseline" \
+            -f sha="$FULL_SHA" \
+            -F force=true
+
+          echo "Baseline advanced: $OLD → $FULL_SHA"
