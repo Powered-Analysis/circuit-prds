@@ -2,7 +2,7 @@
 
 #### tl;dr
 
-PRD 9 defines the authoritative logging schema, retention policy, and disclosure requirements for Circuit v1. It owns the canonical table definitions (`submissions`, `submission_text`, `critique_log`, `context_log`, `reviewer_log`, `chat_log`, `submission_attachments`, `user_feedback`) plus the privacy-relevant fields on `user_profiles` (created by PRD 1). The schema separates *things given to us* from *things we create*: `submissions` is the parent (submission metadata), with the raw pasted text on `submission_text` and uploaded files on `submission_attachments`; the rest are children that reference it via foreign key. `critique_log` holds report-level data only (verdict, counts, metadata) — the user-facing report is assembled from the seven `reviewer_log` rows and persisted as a pre-rendered HTML page in Supabase Storage (XC-1 / XC-10), not stored as a `final_report` blob. `context_log` is dedicated to the context reviewer (different schema from reviewer_log). `reviewer_log` is shared across the 7 critique reviewers in long (not wide) form — composite key of submission UUID + reviewer category. v1 uses mandatory text logging with in-product disclosure; there is no per-attachment opt-out — attachments are stored under the standard retention policy, and a user who does not want their data stored requests full account/data deletion (Q9-1/Q9-2). The architecture anticipates a shift to opt-in consent for v2 as Circuit's user base grows.
+PRD 9 defines the authoritative logging schema, retention policy, and disclosure requirements for Circuit v1. It owns the canonical table definitions (`submissions`, `submission_text`, `critique_log`, `context_log`, `reviewer_log`, `chat_log`, `submission_attachments`, `user_feedback`, `prompts`) plus the privacy-relevant fields on `user_profiles` (created by PRD 1). The schema separates *things given to us* from *things we create*: `submissions` is the parent (submission metadata), with the raw pasted text on `submission_text` and uploaded files on `submission_attachments`; the rest are children that reference it via foreign key. `critique_log` holds report-level data only (verdict, counts, metadata) — the user-facing report is assembled from the seven `reviewer_log` rows and persisted as a pre-rendered HTML page in Supabase Storage (XC-1 / XC-10), not stored as a `final_report` blob. `context_log` is dedicated to the context reviewer (different schema from reviewer_log). `reviewer_log` is shared across the 7 critique reviewers in long (not wide) form — composite key of submission UUID + reviewer category. v1 uses mandatory text logging with in-product disclosure; there is no per-attachment opt-out — attachments are stored under the standard retention policy, and a user who does not want their data stored requests full account/data deletion (Q9-1/Q9-2). The architecture anticipates a shift to opt-in consent for v2 as Circuit's user base grows.
 
 ------
 #### Goals
@@ -112,6 +112,7 @@ Indexes: `(request_id, position)`, `(attachment_type)`, `(uploaded_at)`, and a p
 | `analysis_type` | text | Methodology category (e.g., experimental, observational, descriptive). Null on rejection. |
 | `extracted_context` | JSONB | Structured context for downstream consumers. Five fields per PRD 4a: `research_question`, `data_sources` (incl. time period and stated limitations), `hypotheses`, `analytic_methods`, `key_findings` — fields null/empty when unstated; JSONB allows field-level refinement without migration. Null on rejection. |
 | `reasoning_summary` | text | Context-reviewer reasoning, emitted as a required, non-empty field in the structured output (per PRD 3) — not the model's native thinking block (Opus 4.7/4.8 exposes no verbatim chain of thought). Internal only. Always populated: on accept, read by the chat agent in Phase 3; on reject, retained for evaluation/monitoring (no chat agent runs). |
+| `thinking_summary` | text | Summarized model reasoning for the context reviewer; internal — a model-generated *summary* of the reasoning process (Opus exposes no verbatim chain of thought), distinct from the conclusion-level `reasoning_summary`. Null on failure. |
 | `status` | enum | `success` \| `timeout` \| `schema_error` \| `api_error`. |
 | `error_detail` | text | Diagnostic info when status is not `success`. Null on success. |
 | `started_at` | timestamp | Reviewer invocation time. |
@@ -120,6 +121,8 @@ Indexes: `(request_id, position)`, `(attachment_type)`, `(uploaded_at)`, and a p
 | `reviewer_backend` | text | Backend identifier. v1: a Claude model string. |
 | `tokens_in` | int | Input tokens consumed. |
 | `tokens_out` | int | Output tokens consumed. |
+| `prompt_hash` | text | sha256 of the context reviewer's fully-assembled **system** prompt (body + footers). Content-addressed **soft reference** to `prompts.prompt_hash` (no hard FK, to avoid write-ordering coupling). |
+| `user_template_hash` | text | sha256 of the deterministic user-message **template** (the scaffolding around the submission, not the submission itself). Pairs with `prompt_hash` to identify the full deterministic input; soft reference to `prompts`. |
 
 **reviewer_log** (Priority: P0) — child, one row per critique reviewer per submission, written the moment each reviewer returns (before aggregation, so partial results survive aggregator failure). Long, not wide — composite PK of `(request_id, category)` prevents schema drift across reviewers and reduces joins.
 
@@ -130,6 +133,7 @@ Indexes: `(request_id, position)`, `(attachment_type)`, `(uploaded_at)`, and a p
 | `status` | enum | `success` \| `timeout` \| `schema_error` \| `api_error` \| `no_findings` \| `inconclusive`. `inconclusive` is the **insufficient-information** outcome (PRD 3): the reviewer ran cleanly but could not assess the category for lack of data/context — a healthy, non-error state distinct from a technical failure (`timeout`/`schema_error`/`api_error`) and from a clean pass (`no_findings`). |
 | `findings` | JSONB | Structured findings array (PRD 3 schema). Empty array for `no_findings`. Null on failure and on `inconclusive` (the reviewer produced no assessable findings). |
 | `reasoning_summary` | text | Reviewer reasoning, emitted as a required, non-empty field in the structured output (per PRD 3) — not the model's native thinking block. Populated for `success`, `no_findings`, AND `inconclusive` (for `inconclusive` it carries the reviewer's reasoning for why it could not assess — read by the chat agent in Phase 3). Null on failure. Internal only. An empty value is a Pydantic validation failure handled by the standard single retry (PRD 3 / Q4-1), not a silent drop. |
+| `thinking_summary` | text | Summarized model reasoning for this reviewer; internal, read on demand by the chat agent (PRD 4b) via `get_reviewer_thinking`. A model-generated *summary* of the reasoning process (Opus exposes no verbatim chain of thought), distinct from the conclusion-level `reasoning_summary`. Null on failure. |
 | `error_detail` | text | Diagnostic info when status is not `success`. Null on success. |
 | `started_at` | timestamp | Reviewer invocation time. |
 | `completed_at` | timestamp | Reviewer return (or timeout) time. |
@@ -137,6 +141,26 @@ Indexes: `(request_id, position)`, `(attachment_type)`, `(uploaded_at)`, and a p
 | `reviewer_backend` | text | Backend identifier. v1: always a Claude model string. v2+: `sandbox+claude`, `rules`, `external_api`, etc. Free text for forward-compat. |
 | `tokens_in` | int | Input tokens consumed. Null for non-LLM backends. |
 | `tokens_out` | int | Output tokens consumed. Null for non-LLM backends. |
+| `prompt_hash` | text | sha256 of this reviewer's fully-assembled **system** prompt (body + footers). Content-addressed **soft reference** to `prompts.prompt_hash` (no hard FK, to avoid write-ordering coupling); per-reviewer, so one reviewer's hash moves independently of the others. |
+| `user_template_hash` | text | sha256 of the deterministic user-message **template** (the scaffolding around the submission, not the submission itself). Pairs with `prompt_hash` to identify the full deterministic input; soft reference to `prompts`. |
+
+**prompts** (Priority: P0) — a deduplicated registry of every distinct reviewer prompt Circuit has run. **Content-addressed:** the `prompt_hash` is both the address and the identity of one specific fully-assembled prompt; it dereferences to stored text, so the exact prompt behind any logged result is recoverable. Because a content-address is inherently *per-prompt*, `measurement`'s hash moves iff `measurement`'s assembled prompt changes — independent of the other six (a repo commit SHA can't do that; the content hash does it for free). Not a child of `submissions` (it holds Circuit's own prompts, not user data); `reviewer_log`/`context_log` reference it via a **soft** `prompt_hash` link (no hard FK).
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `prompt_hash` | text (PK) | sha256 of the reviewer's fully-assembled **system** prompt (body + footers). Per-reviewer, so one reviewer's hash moves independently of the others. |
+| `reviewer_category` | enum | Which reviewer (same enum as `reviewer_log.category`), or `context` for the context reviewer. |
+| `system_prompt_text` | text | The exact system prompt — makes the hash recoverable. |
+| `user_template_hash` | text | sha256 of the deterministic user-message **template** (the scaffolding around the submission, not the submission itself). |
+| `user_template_text` | text | The exact user-message template — recoverable. |
+| `model` | text | Reviewer model (raw). |
+| `effort` | text | Decoding effort (raw, e.g. `high`). |
+| `thinking_display` | text | Thinking display setting (raw, e.g. `omitted` / `summarized`). |
+| `max_tokens` | int | Output cap (raw). |
+| `output_schema` | jsonb | The structured-output JSON schema (raw). |
+| `first_seen_at` | timestamp | When this prompt was first recorded. |
+
+Decoding config (`model`, `effort`, `thinking_display`, `max_tokens`, `output_schema`) is recorded as **raw values, deliberately not hashed**, so a human can read what settings produced a result. **v1 assumption (state explicitly):** decoding config is global/uniform, so a stable `prompt_hash` maps to a stable config; if config ever varies per reviewer or changes without a prompt change, revisit whether config belongs in the row identity.
 
 **chat_log** (Priority: P0) — one row per follow-up conversation turn. Written synchronously with response delivery. The chat agent runs on a fixed model — **Claude Sonnet 4.6** with 1-hour prompt-cache TTL (PRD 4b) — which is generally *not* the same as `submissions.model_version` (the reviewer model). In v1 the chat-agent model is a documented constant, not a per-row column; a `model_version` column is a v2 addition if the chat model becomes configurable.
 
@@ -174,22 +198,23 @@ Uniqueness: `(request_id, target_type, reviewer_category, finding_index)` for fi
 | `consent_granted` | boolean, default True | v1: set True when the user acknowledges the disclosure. v2: represents active opt-in/out consent. |
 | `consent_timestamp` | timestamp | When `consent_granted` was last set or changed. |
 * **Write Timing — Progressive, Not Batch** (Priority: P0)
-  * `submissions` on receipt → `submission_text` on receipt (if pasted text present) → `submission_attachments` at upload → Gate 1 validation → context reviewer → `context_log` on completion → if approved, `critique_log` created at fan-out → `reviewer_log` rows as each reviewer returns → `critique_log` report-level fields updated + report HTML written to Storage by aggregator → `chat_log` per turn → `user_feedback` on a thumbs up/down (upsert).
+  * `submissions` on receipt → `submission_text` on receipt (if pasted text present) → `submission_attachments` at upload → Gate 1 validation → context reviewer → `context_log` on completion → if approved, `critique_log` created at fan-out → `reviewer_log` rows as each reviewer returns → `critique_log` report-level fields updated + report HTML written to Storage by aggregator → `chat_log` per turn → `user_feedback` on a thumbs up/down (upsert). The `prompts` registry is upserted whenever a reviewer runs a not-yet-seen `prompt_hash` (keyed on the content hash; a repeat prompt is a no-op).
 * **Consent & Disclosure Model** (Priority: P0)
   * **Mandatory text logging in v1.** All submission content, reviewer output, and chat turns are logged. Users cannot opt out of text-based logging.
   * **No per-attachment opt-out (Q9-9).** Attachments upload and process normally and are stored under the standard 12-month retention policy. v1 offers no granular attachment-only deletion and runs no background deletion sweep. A user who does not want their data stored requests full account/data deletion (Q9-1/Q9-2), which removes `submissions` + all linked child rows + Storage files.
   * **Disclosure copy must cover:** what's logged, why, who has access (Circuit team only), what's NOT done (no external sharing, no AI training), that content is sent to Anthropic's API, retention period, and the full data-deletion option (Q9-1/Q9-2).
   * Disclosure must be visible at or before first submission — not behind a link or TOS. Repeat submissions don't require re-ack. One disclosure per user.
   * v1 rationale: Circuit is an early-stage standalone tool with open self-service signup (PRD 1), reached by users the operator points to the URL, not a mature commercial SaaS. Signup is open self-service rather than a gated roster, so clear up-front disclosure — not a known-audience assumption — is what carries the privacy posture in v1. v2 shifts to opt-in consent as the user base grows.
-* **Data Retention** (Priority: P1) — 12 months from submission date for all logging tables. Per-table action:
+* **Data Retention** (Priority: P1) — 12 months from submission date for all logging tables **except `prompts`** (exempt — Circuit's own prompts, not user data). Per-table action:
   * **submissions** — anonymize: null `user_id`, `rejection_message`. Preserve aggregate fields.
   * **submission_text** — anonymize: null `input_text` (the raw pasted text now lives here, not on `submissions`).
   * **critique_log** — preserve in full (no user-identifiable data lives directly on it; identity link is via `submissions.user_id` already nulled).
-  * **context_log** — anonymize: null `extracted_context`. `reasoning_summary` (Q9-11): default to anonymizing it too — null at the 12-month step — **unless** a pre-launch sample of real outputs shows the field reliably stays abstract (does not quote or paraphrase user-submitted text), in which case it may be preserved. Preserve everything else.
+  * **context_log** — anonymize: null `extracted_context`. `reasoning_summary` (Q9-11): default to anonymizing it too — null at the 12-month step — **unless** a pre-launch sample of real outputs shows the field reliably stays abstract (does not quote or paraphrase user-submitted text), in which case it may be preserved. `thinking_summary`: **anonymize** — null at the 12-month scrub (unconditional; higher privacy risk than `reasoning_summary`, more likely to echo submission specifics). `user_template_hash`: non-identifying, preserved. Preserve everything else.
   * **submission_attachments** — anonymize: delete Storage files, null `storage_url`. Preserve metadata. (All attachments reach this scrub at the 12-month mark; there is no earlier opt-out cleanup in v1.)
-  * **reviewer_log** — preserve in full, with the same `reasoning_summary` caveat as `context_log` (Q9-11): default to anonymizing `reviewer_log.reasoning_summary` (null at the 12-month step) unless the pre-launch sample shows it reliably stays abstract.
+  * **reviewer_log** — preserve in full, with the same `reasoning_summary` caveat as `context_log` (Q9-11): default to anonymizing `reviewer_log.reasoning_summary` (null at the 12-month step) unless the pre-launch sample shows it reliably stays abstract. `thinking_summary`: **anonymize** — null at the 12-month scrub (unconditional; higher privacy risk). `user_template_hash`: non-identifying, preserved.
   * **user_feedback** — preserve in full (no user-identifiable data; identity link is via `submissions.user_id` already nulled).
   * **chat_log** — **delete** rows past the 12-month window. Lower long-term value, higher privacy risk (users may share sensitive context in conversation).
+  * **prompts** — **preserved as-is; never scrubbed.** Holds Circuit's own prompts, not user data. (The `user_template_hash` added to `reviewer_log`/`context_log` is non-identifying and preserved.)
   * Calendar-based, rolling daily purge (not per-group).
 
 -----
@@ -225,7 +250,7 @@ PRD 9 doesn't own user-facing UX. Content requirements PRD 10 must implement:
 * **PRD 3 (Report Output)** — defines the per-finding schema for `reviewer_log.findings` and the report-level fields on `critique_log` (there is no `final_report` blob, XC-1). The `user_feedback` finding-vote contract is PRD 3 (finding flag, Q3-2) and PRD 4b (chat vote, Q4b-5); PRD 10 owns the UI.
 * **PRD 4 (Async Dispatch)** — defines when rows are written; PRD 9 defines what.
 * **PRD 4a (Context Reviewer)** — writes to `context_log` (its own table, not `reviewer_log`).
-* **PRD 4b (Chat Agent)** — writes to `chat_log` per turn; reads `context_log`, `reviewer_log`, `critique_log` as session context.
+* **PRD 4b (Chat Agent)** — writes to `chat_log` per turn; reads `context_log`, `reviewer_log`, `critique_log` as session context; may fetch `reviewer_log.thinking_summary` on demand via the scoped `get_reviewer_thinking` retrieval tool.
 * **PRD 7 (Evaluation Framework)** — runs SQL queries against `reviewer_log` and `context_log`. Schema design directly enables this. The optional `submissions.harness_run_id` column (Q7-8) keeps eval-harness submissions filterable from production traffic.
 * **PRD 8 (Rate Limiting)** — may query `submissions.submitted_at` for daily counts but maintains its own counters separately.
 * **PRD 10 (Web UI)** — owns disclosure rendering (first-login + settings page), the "delete my data" control in user settings (Q9-2), and the thumbs up/down controls that write to `user_feedback` (per-finding, Q3-2; per-chat-message, Q4b-5). No `retain_attachments` opt-out UI in v1.

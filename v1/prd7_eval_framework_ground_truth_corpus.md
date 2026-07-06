@@ -103,6 +103,7 @@ Annotator UX: source-controlled corpus repo; editing a case is a git operation.
 * SQL access via Supabase service-role key. PRD 9's indexes on `reviewer_log.request_id`, `reviewer_log.category`, `context_log.request_id` support efficient harness queries.
 * **Evaluation runs use the same system prompts as production.** No special instructions to reviewers — that would invalidate evaluation.
 * **Model version pinned in evaluation runs**, separate from engineering model choice. Model upgrades trigger a fresh baseline.
+* **Prompt provenance & reproducibility (PRD 9 `prompts`).** Per-reviewer eval reproducibility keys on the tuple `(prompt_hash, user_template_hash)` plus the raw decoding config recorded in `prompts`; the exact prompt text behind any logged result is recoverable by joining `reviewer_log`/`context_log` to `prompts`. This is the identical-input substrate for "same deterministic input → nearly identical output" comparisons — the identical-input half; output-similarity scoring remains harness logic.
 * Reports: Markdown for humans, JSON sidecar for machines / CI dashboards.
 * CI integration (optional v1, recommended v1.1+): weekly scheduled run posting results to a fixed location.
 * Cost: corpus of 35–45 cases ≈ 30–90 min wall-clock and $10–25 per full run. Plan ~10 full runs per month during active iteration ($100–250/month).
@@ -120,7 +121,7 @@ Annotator UX: source-controlled corpus repo; editing a case is a git operation.
 * **PRD 4b (Chat Agent)** — evaluated in v1 with at least a few pre-written follow-up questions, scored qualitatively. As the chat-agent prompt iterates, maintain a running list of questions and edge cases to test against.
 * **PRDs 5 + 6 (Reviewer Specifications)** — reviewer prompts iterate against this corpus. PRD 7 is the source of truth for reviewer quality measurement.
 * **PRD 8 (Rate Limiting)** — not in the path during the in-process harness phase, so rate limiting is skipped. A dev-env bypass only becomes relevant at the HTTP cutover (Phase 2).
-* **PRD 9 (Data Logging & Privacy)** — harness submissions tagged with the optional `harness_run_id` column on `submissions`, keeping eval submissions filterable from production traffic. Anonymization rules apply to harness submissions identically.
+* **PRD 9 (Data Logging & Privacy)** — harness submissions tagged with the optional `harness_run_id` column on `submissions`, keeping eval submissions filterable from production traffic. Anonymization rules apply to harness submissions identically. The content-addressed `prompts` registry makes each result's exact system prompt + user-message template recoverable via `prompt_hash`/`user_template_hash`.
 * **`circuit/ground_truth_development.md`** — source of truth for corpus construction methodology.
 * **Supabase Postgres** — SQL data source for the harness.
 * **Anthropic API** — evaluation calls use the pinned production reviewer model (Opus, `effort: high`, per XC-4), identical to production.

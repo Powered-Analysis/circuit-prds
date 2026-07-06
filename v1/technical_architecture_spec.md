@@ -28,7 +28,7 @@ Circuit v1 is a single-container web application deployed on Fly.io, hosting bot
 5. If the context reviewer approves, the dispatcher fans out in parallel to 7 critique reviewer functions (one per error category). Each critique reviewer is an independent async function calling the Anthropic API, and each receives the context reviewer's **one-time extraction** plus its **structured fields** (`analysis_domain`, `analysis_type`, `extracted_context`) as user-prompt context — not the raw attachments re-read per reviewer, and not the context reviewer's `reasoning_summary` (XC-2 / XC-3); the Data Visualization reviewer additionally receives the figure image bytes (Q6-4). All of this is handed off in-memory by the dispatcher — no database read per reviewer.
 6. As each critique reviewer completes, its result is persisted to a `reviewer_log` row in Supabase Postgres (shared schema across all 7 reviewers, long not wide, composite key = submission UUID + category) and a status update is streamed to the frontend via SSE.
 7. When all critique reviewers complete or time out, the dispatcher computes the report-level fields (verdict, finding_count, highest_severity, timing) and writes them to the `critique_log` row, persists the assembled user-facing report as a pre-rendered HTML page to Supabase Storage (keyed by the hashed `request_id`, XC-1 / XC-10), and delivers the report to the frontend. There is no `final_report` blob — the report is assembled from the seven `reviewer_log` rows plus the `critique_log` report-level fields. (If not a single critique reviewer finishes successfully, no report is returned and the chat agent is not activated; the user gets a deterministic "review failed" message — Q4b-4.)
-8. A follow-up chat agent is activated, retaining the context reviewer's full output from `context_log` (its sole source of submission context — the chat agent never sees the raw input) plus the 7 critique reviewer reasoning summaries from `reviewer_log` as session context to handle user questions about the report. Chat turns are persisted to a chat_log table.
+8. A follow-up chat agent is activated, retaining the context reviewer's full output from `context_log` (its sole source of submission context — the chat agent never sees the raw input) plus the 7 critique reviewer reasoning summaries from `reviewer_log` as session context to handle user questions about the report. Per-reviewer *thinking* summaries are not carried in context — the chat agent fetches them on demand via a scoped retrieval tool (`get_reviewer_thinking`). Chat turns are persisted to a chat_log table.
 
 ### External Dependencies
 
@@ -45,7 +45,7 @@ Browser (User)
         → External APIs:
             Anthropic API (direct LLM calls for all reviewers + chat)
             Supabase Auth (email+password + Google OAuth / session)
-            Supabase Postgres (submissions, submission_text, critique_log, context_log, submission_attachments, reviewer_log, chat_log, user_feedback, user_profiles, rate limits)
+            Supabase Postgres (submissions, submission_text, critique_log, context_log, submission_attachments, reviewer_log, chat_log, user_feedback, prompts, user_profiles, rate limits)
             Supabase Storage (figure and report file uploads)
 
 ```
@@ -123,7 +123,7 @@ async def review(input: ValidatedInput) -> ReviewerResult
 
 Each critique reviewer receives the context reviewer's **one-time extraction** (attachments parsed once and held in memory, plus the pasted text) and its **structured fields** (`analysis_domain`, `analysis_type`, `extracted_context`) as user-prompt context — passed from the dispatcher's in-memory copy, no per-reviewer database read of context_log (XC-2 / XC-3). Reviewers do **not** re-read the raw attachments (8 independent extractions would not be deterministic) and do **not** receive the context reviewer's `reasoning_summary`; the Data Visualization reviewer additionally receives the figure image bytes the dispatcher fetches from Storage (Q6-4). Each reviewer runs on **Opus with `effort: high`** (XC-4) and adaptive thinking (per PRD 3) as a reasoning aid and returns: (a) a structured critique (findings conforming to the PRD 3 schema) and (b) a required, non-empty `reasoning_summary` field — emitted as part of the structured output, not captured from the API response — that records how it reasoned to its conclusions. (Opus 4.7/4.8 exposes no verbatim thinking block, so reasoning is carried by this emitted field.) Each result is persisted to a `reviewer_log` row the moment it lands — before aggregation. `reviewer_log` is shared across all 7 critique reviewers (single schema, long not wide; composite key = submission UUID + category) to prevent schema drift and reduce joins. Reviewers are stateless after this phase and are not re-invoked within the same session.
 
-Phase 3 — Interactive Follow-Up (chat agent): After the full report is assembled and delivered, a dedicated chat agent is activated (PRD 4b). The chat agent receives the context reviewer's full output (analysis_domain, analysis_type, extracted_context, reasoning_summary — its *sole* source of submission context, since the chat agent never sees raw input) plus the 7 critique reviewer reasoning summaries from `reviewer_log`, plus the assembled report (the `critique_log` report-level fields + the `reviewer_log` findings — there is no `final_report` blob, XC-1). Users may ask follow-up questions; the chat agent answers using the retained reasoning summaries without re-invoking any reviewer. Chat turns are persisted to the `chat_log` table. For out-of-scope follow-ups (new analysis, revised input, re-running checks), the chat agent returns a plain-English redirect with guidance for submitting a new critique. **There is no user idle timeout** — a session persists as long as the user keeps the app open and the Machine is running. In-memory session context is evicted when the user closes/leaves the app (SSE connection closes) or starts a new submission, or when the Machine restarts (deploy/crash/maintenance), after which the user sees a session-expired message and resubmits (v1 does not rehydrate from Postgres). A transport-level SSE heartbeat detects and reaps dead connections (e.g., a sleeping laptop) so abandoned sessions don't leak memory — this is connection hygiene, not a product timeout.
+Phase 3 — Interactive Follow-Up (chat agent): After the full report is assembled and delivered, a dedicated chat agent is activated (PRD 4b). The chat agent receives the context reviewer's full output (analysis_domain, analysis_type, extracted_context, reasoning_summary — its *sole* source of submission context, since the chat agent never sees raw input) plus the 7 critique reviewer reasoning summaries from `reviewer_log`, plus the assembled report (the `critique_log` report-level fields + the `reviewer_log` findings — there is no `final_report` blob, XC-1). Users may ask follow-up questions; the chat agent answers using the retained reasoning summaries without re-invoking any reviewer. It may issue a **bounded, single-tool Postgres retrieval** (`get_reviewer_thinking(category)`, scoped to the session's `request_id` and the seven categories) to load a reviewer's `thinking_summary` on demand (PRD 4b) — kept out of the cached chat prefix — still producing no new analysis and accepting no new submissions. Chat turns are persisted to the `chat_log` table. For out-of-scope follow-ups (new analysis, revised input, re-running checks), the chat agent returns a plain-English redirect with guidance for submitting a new critique. **There is no user idle timeout** — a session persists as long as the user keeps the app open and the Machine is running. In-memory session context is evicted when the user closes/leaves the app (SSE connection closes) or starts a new submission, or when the Machine restarts (deploy/crash/maintenance), after which the user sees a session-expired message and resubmits (v1 does not rehydrate from Postgres). A transport-level SSE heartbeat detects and reaps dead connections (e.g., a sleeping laptop) so abandoned sessions don't leak memory — this is connection hygiene, not a product timeout.
 
 ### Reviewer Interface
 
@@ -151,7 +151,7 @@ The original architecture used the Claude Agent SDK's orchestrator-subagent para
 
 TODOs:
 
-* The **chat agent** model is pinned: **Claude Sonnet 4.6** (`claude-sonnet-4-6`) with 1-hour prompt-cache TTL (PRD 4b). The **context and 7 critique reviewers** are pinned to **Opus with `effort: high`** for all reviewers in v1 (XC-4) — `effort: high` induces the reasoning the reviewers depend on.
+* The **chat agent** model is pinned: **Claude Sonnet 4.6** (`claude-sonnet-4-6`) with 1-hour prompt-cache TTL (PRD 4b). The **context and 7 critique reviewers** are pinned to **Opus with `effort: high`** for all reviewers in v1 (XC-4) — `effort: high` induces the reasoning the reviewers depend on. Reviewers request summarized thinking (`thinking: {display: "summarized"}`) so a thinking summary is captured per reviewer (PRD 4b / PRD 9).
 * Record the model per-reviewer in the evaluation logging schema (PRD 9): `reviewer_log.reviewer_backend` / `context_log.reviewer_backend` are authoritative per-reviewer, with `submissions.model_version` as the submission-level default (Q4-4). The chat agent runs on a different (fixed) model than the reviewers — see the `chat_log` note below.
 
 ---
@@ -193,7 +193,7 @@ Supabase Postgres is the only database in v1. It provides:
 
 PRD 9 is the authoritative owner of the logging schema. The tables below are summarized here for architectural context. In case of conflict, PRD 9 supersedes.
 
-**Design principle:** Separate *things given to us* (input + submission metadata) from *things we create* (critiques, context output, reviewer runs). The `submissions` table is the parent; critique_log, context_log, reviewer_log, submission_attachments, and chat_log are children referencing it via `request_id` foreign key. The reviewer log is long (not wide): one row per critique reviewer per submission, with composite key submission UUID + category. The context reviewer has its own dedicated table (different schema from reviewer_log) because its role differs materially.
+**Design principle:** Separate *things given to us* (input + submission metadata) from *things we create* (critiques, context output, reviewer runs). The `submissions` table is the parent; critique_log, context_log, reviewer_log, submission_attachments, and chat_log are children referencing it via `request_id` foreign key. `prompts` is a standalone **content-addressed** registry of reviewer prompts (keyed by `prompt_hash`, not `request_id`); reviewer_log/context_log reference it via a soft `prompt_hash` link (no hard FK). The reviewer log is long (not wide): one row per critique reviewer per submission, with composite key submission UUID + category. The context reviewer has its own dedicated table (different schema from reviewer_log) because its role differs materially.
 
 submissions (parent — one row per submission, written on receipt):
 
@@ -249,6 +249,9 @@ context_log (child — one row per submission that reaches the context reviewer;
 | analysis_type | text | Methodology category (e.g., observational). Null on rejection. |
 | extracted_context | JSONB | Structured context for downstream consumers. Five fields per PRD 4a: research_question, data_sources (incl. time period and stated limitations), hypotheses, analytic_methods, key_findings — fields null/empty when unstated. JSONB accommodates field-level refinement without migration; the signal for refinement is whether reviewers fail because of missing context, which appears in evaluation. Null on rejection. |
 | reasoning_summary | text | Context-reviewer reasoning, emitted as a required, non-empty field in the structured output (per PRD 3) — not the model's native thinking block (Opus 4.7/4.8 exposes no verbatim chain of thought). Internal only. Read by the chat agent in Phase 3 (along with the structured context fields — this is the chat agent's *sole* source of submission context since it never sees raw input). |
+| thinking_summary | text | Summarized model reasoning for the context reviewer (Opus `thinking: {display: summarized}`); internal, distinct from the conclusion-level reasoning_summary. Null on failure. |
+| prompt_hash | text | sha256 of the context reviewer's fully-assembled system prompt; content-addressed soft reference to prompts.prompt_hash (no hard FK). |
+| user_template_hash | text | sha256 of the deterministic user-message template; pairs with prompt_hash; soft reference to prompts. |
 | status | enum | success, timeout, schema_error, api_error. A context-reviewer *rejection* is status = success, context_approved = False — not a failure. |
 | error_detail | text | Diagnostic info on reviewer failure. Null on success. |
 | started_at | timestamp | Reviewer invocation time |
@@ -286,6 +289,9 @@ reviewer_log (child — one row per *critique* reviewer per submission, written 
 | status | enum | success, timeout, schema_error, api_error, no_findings, inconclusive |
 | findings | JSONB | Structured findings per PRD 3. Null on failure. Empty array when status = no_findings. Null when status = inconclusive. |
 | reasoning_summary | text | Reviewer reasoning, emitted as a required, non-empty field in the structured output (per PRD 3; never surfaced to users) — not the model's native thinking block. Null on failure. Populated for no_findings rows with the reasoning for why no issues were found. Read by the chat agent as Phase 3 context. |
+| thinking_summary | text | Summarized model reasoning (Opus `thinking: {display: summarized}`); internal. A summary of the reasoning process, distinct from the conclusion-level reasoning_summary. Read on demand by the chat agent via a scoped retrieval tool (PRD 4b), not carried in the cached chat prefix. Null on failure. |
+| prompt_hash | text | sha256 of this reviewer's fully-assembled system prompt; content-addressed soft reference to prompts.prompt_hash (no hard FK). |
+| user_template_hash | text | sha256 of the deterministic user-message template; pairs with prompt_hash; soft reference to prompts. |
 | error_detail | text | Diagnostic info on error. Null on success. |
 | started_at | timestamp | Reviewer invocation time |
 | completed_at | timestamp | Reviewer completion time |
@@ -297,6 +303,21 @@ reviewer_log (child — one row per *critique* reviewer per submission, written 
 Note on the status enum: `inconclusive` is the insufficient-information outcome (PRD 3 / PRD 9) — the reviewer ran cleanly but could not assess the category for lack of data/context; it is a healthy non-error, distinct from `no_findings` (a clean pass) and from the technical-failure statuses. There is no dedicated no_tool_use status. Reviewers return via native structured outputs (PRD 4), so schema-conforming JSON is guaranteed at the API layer — there is no tool call that could be omitted. The residual failure modes are an API error/timeout, a `stop_reason: refusal`, or a Pydantic semantic-validation failure; each triggers a single immediate retry, and on a second failure the result is logged with status = api_error (or schema_error for a validation failure) and error_detail describing the condition. See PRD 4 for the retry contract.
 
 Note: The context reviewer is *not* logged here — it lives in `context_log` (above). reviewer_log is exclusively for the 7 critique reviewers, sharing one schema to prevent drift.
+
+prompts (standalone content-addressed registry — one row per distinct reviewer prompt; keyed by prompt_hash, not request_id; exempt from the retention scrub):
+
+| Column | Type | Description |
+| --- | --- | --- |
+| prompt_hash | text (PK) | sha256 of the reviewer's fully-assembled system prompt (body + footers). Per-reviewer; the address and identity of one assembled prompt. Dereferences to stored text. |
+| reviewer_category | enum | Which reviewer (reviewer_log.category enum), or context for the context reviewer. |
+| system_prompt_text | text | Exact system prompt — makes the hash recoverable. |
+| user_template_hash | text | sha256 of the deterministic user-message template (scaffolding around the submission, not the submission). |
+| user_template_text | text | Exact user-message template — recoverable. |
+| model / effort / thinking_display / max_tokens | text / int | Decoding config, raw (deliberately not hashed). |
+| output_schema | jsonb | Structured-output JSON schema (raw). |
+| first_seen_at | timestamp | First time this prompt was recorded. |
+
+prompt_hash is content-addressed: it is now the address and identity of one specific assembled prompt and dereferences to stored text, not a bare one-way fingerprint. reviewer_log and context_log carry prompt_hash + user_template_hash as soft references (no hard FK). v1 assumes decoding config is global/uniform, so a stable prompt_hash maps to a stable config; revisit if config varies per reviewer.
 
 chat_log (one row per chat turn):
 
@@ -342,18 +363,19 @@ There is no `retain_attachments` column in v1: the per-attachment opt-out and it
 
 ### Data Retention
 
-Retention period: 12 months from submission date for all logging tables (submissions, submission_text, critique_log, context_log, submission_attachments, reviewer_log, chat_log, user_feedback).
+Retention period: 12 months from submission date for all logging tables (submissions, submission_text, critique_log, context_log, submission_attachments, reviewer_log, chat_log, user_feedback); `prompts` is exempt (Circuit's own prompts, not user data).
 
 Retention actions by table:
 
 * submissions — Anonymization. user_id and rejection_message set to NULL. Other fields preserved (submitted_at, submission_validated, rejection_type, model_version).
 * submission_text — Anonymization. input_text set to NULL (the raw pasted text lives here now, not on submissions).
 * critique_log — Preserved as-is. No user-identifiable data lives directly on this table.
-* context_log — Anonymization. extracted_context set to NULL (may contain domain-specific details from the submission). reasoning_summary (Q9-11): default to anonymizing it too — null at the 12-month step — unless a pre-launch sample of real outputs shows the field reliably stays abstract (does not quote or paraphrase user-submitted text), in which case it may be preserved. Other fields preserved (context_approved, rejection_type, analysis_domain, analysis_type, latency, tokens, status, timestamps).
+* context_log — Anonymization. extracted_context set to NULL (may contain domain-specific details from the submission). reasoning_summary (Q9-11): default to anonymizing it too — null at the 12-month step — unless a pre-launch sample of real outputs shows the field reliably stays abstract (does not quote or paraphrase user-submitted text), in which case it may be preserved. thinking_summary set to NULL (unconditional; higher privacy risk than reasoning_summary). user_template_hash preserved (non-identifying). Other fields preserved (context_approved, rejection_type, analysis_domain, analysis_type, latency, tokens, status, timestamps).
 * submission_attachments — Anonymization. Storage files deleted from Supabase Storage. storage_url set to NULL. Metadata fields preserved (size_bytes, mime_type, attachment_type, position, validation_status, original_filename). All attachments reach this scrub at the 12-month mark; v1 has no earlier opt-out cleanup (Q9-9).
-* reviewer_log — Preserved as-is, with the same reasoning_summary caveat as context_log (Q9-11): default to anonymizing reviewer_log.reasoning_summary — null at the 12-month step — unless the pre-launch sample shows it reliably stays abstract. No user-identifiable data otherwise lives directly on this table; user identity is linked only through request_id to `submissions.user_id`, which is nullified by the submissions anonymization step.
+* reviewer_log — Preserved as-is, with the same reasoning_summary caveat as context_log (Q9-11): default to anonymizing reviewer_log.reasoning_summary — null at the 12-month step — unless the pre-launch sample shows it reliably stays abstract. thinking_summary set to NULL (unconditional; higher privacy risk). user_template_hash preserved (non-identifying). No user-identifiable data otherwise lives directly on this table; user identity is linked only through request_id to `submissions.user_id`, which is nullified by the submissions anonymization step.
 * user_feedback — Preserved as-is. No user-identifiable data lives directly on this table.
 * chat_log — Deletion. All rows past the 12-month window are deleted. Follow-up conversations carry higher privacy risk and lower long-term trend value.
+* prompts — Preserved as-is; never scrubbed. Holds Circuit's own prompts, not user data.
 
 Retention schedule is calendar-based (rolling 365-day window), not per-group.
 
@@ -429,7 +451,7 @@ There are **two logically distinct SSE streams with two transports**, because th
 * ANTHROPIC_API_KEY: Used by backend for all LLM calls (reviewers and chat agent).
 * SUPABASE_URL: Supabase API base URL.
 * SUPABASE_ANON_KEY: Used by frontend for public (client-side) Supabase calls.
-* SUPABASE_SERVICE_ROLE_KEY: Used by backend for privileged Postgres operations (writing to submissions, critique_log, context_log, submission_attachments, reviewer_log, chat_log, and user_profiles consent fields).
+* SUPABASE_SERVICE_ROLE_KEY: Used by backend for privileged Postgres operations (writing to submissions, critique_log, context_log, submission_attachments, reviewer_log, chat_log, prompts, and user_profiles consent fields).
 * Any frontend variables needed for connecting UI to backend.
 
 Secret management: Fly.io secrets vault (fly secrets set) is the default. No secrets in version control. Rotation policy to be documented.

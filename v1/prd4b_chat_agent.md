@@ -27,7 +27,7 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
 * No new primary analysis or fresh conclusions about the user's data.
 * No reviewer re-invocation — for a revised critique the user must submit a new analysis.
 * No new submissions, file uploads, or modified analysis text during follow-up.
-* No web access or non-Anthropic tool calls (only Postgres reads for session context).
+* No web access or arbitrary tool calls. The chat agent gets **exactly one** read-only retrieval tool — `get_reviewer_thinking(category)` — scoped to the current session's `request_id` and the seven reviewer categories; it reads only `reviewer_log.thinking_summary`. No arbitrary SQL, no other tables, no cross-session access, no writes. Beyond this one tool and the Postgres reads for session context, all tool use remains out of scope.
 * No access to the raw user submission — the context reviewer's structured output is the chat agent's only window into what was submitted.
 * No cross-session memory or persisted state beyond `chat_log` rows.
 
@@ -55,6 +55,10 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
   * Submission context: read context reviewer's full output (analysis_domain, analysis_type, extracted_context, reasoning_summary) from the dispatcher's in-memory copy where possible; `context_log` is the fallback. This is the chat agent's *only* window into the submission. (The fallback path is easy to get wrong — verification is tracked in Outstanding Questions.)
   * Critique reviewer reasoning summaries: read `reviewer_log.reasoning_summary` for all rows matching the current `request_id`. For `no_findings` reviewers, the reasoning summary explains why nothing was flagged. For failed/timed-out reviewers, the reasoning summary is null — chat agent acknowledges the category was unavailable if asked. Reasoning summaries are loaded **on demand** by the chat agent rather than eagerly at session start (the v1 decision).
   * Assembled report: there is no `final_report` blob (dropped per XC-1). The chat agent reads the report-level fields from `critique_log` (verdict, status, finding counts by severity, highest severity, timing/metadata) plus the per-reviewer findings from `reviewer_log` — the same assembly the user sees, including any categories dropped for schema errors or timeouts. Reading the assembled report (not raw reviewer returns in isolation) is what guarantees the agent and the user are looking at the same artifact.
+* **Thinking-Summary Retrieval** (Priority: P1)
+  * Reasoning summaries stay in the cached session-context prefix (loaded per **Session Context Loading**). **Thinking summaries load on demand**: the agent calls the scoped `get_reviewer_thinking(category)` tool only when a user asks *how* a conclusion was reached, keeping the large thinking-summary text out of the cached prefix. The tool reads only `reviewer_log.thinking_summary`, only for the current session's `request_id`, only for one of the seven reviewer categories (see Non-Goals for the scope contract).
+  * When invoked, a user turn becomes a short tool loop (call → `tool_result` → final answer) — still **one conversational turn** to the user.
+  * **Terminology.** A *reasoning summary* is the reviewer's **conclusion** — what it checked and why it decided as it did — and is what the agent uses by default. A *thinking summary* is a **summarized** account of the model's **reasoning process** (Opus exposes no verbatim chain of thought in v1); the agent pulls one only when a user asks how a conclusion was reached.
 * **Chat Starters** (Priority: P0)
   * After delivering the critique report, display four static starter prompts as clickable chips above the chat input:
     1. "How did you determine this verdict?"
@@ -67,7 +71,7 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
   * Starters collapse after the first user message.
   * Logged to `chat_log` with `role = starter` for analytics.
 * **Response Generation** (Priority: P0)
-  * Each user turn triggers a single Claude Sonnet 4.6 API call. The request is ordered as a **stable cacheable prefix** — system prompt, then the session context block (context reviewer output + the 7 critique reviewer reasoning summaries + the assembled report: `critique_log` report-level fields + `reviewer_log` findings) — followed by the **volatile suffix**: prior `chat_log` turns for multi-turn coherence, then the new user message. The `cache_control` breakpoint sits at the end of the session context block; nothing volatile (timestamps, IDs, per-turn content) may appear before it, or the cache is invalidated. See **Prompt Caching**.
+  * Each user turn triggers a Claude Sonnet 4.6 API call — occasionally a short tool loop when a thinking summary is fetched (see **Thinking-Summary Retrieval**). The request is ordered as a **stable cacheable prefix** — system prompt, then the session context block (context reviewer output + the 7 critique reviewer reasoning summaries + the assembled report: `critique_log` report-level fields + `reviewer_log` findings) — followed by the **volatile suffix**: prior `chat_log` turns for multi-turn coherence, then the new user message. The `cache_control` breakpoint sits at the end of the session context block; nothing volatile (timestamps, IDs, per-turn content) may appear before it, or the cache is invalidated. See **Prompt Caching**.
   * Answers must be grounded in the session context. Never fabricate findings, severity ratings, or issues reviewers didn't identify.
   * Plain English appropriate for VP/Director-level users — no jargon, no statistical notation, no code.
   * When referencing a finding, identify it by category and severity so the user can locate it.
@@ -151,6 +155,7 @@ The follow-up input appears below the critique report after delivery, labeled "A
 
 * **Context-loading fallback verification** — the in-memory-first / `context_log`-fallback read path must be explicitly verified in implementation and testing (NB flagged it as easy to get wrong).
 * **System prompt design** — needs drafting and testing across in-scope clarifications, out-of-scope redirects, no-findings explanations, and failed-reviewer acknowledgments. Fine-tuning will likely come from in-prompt examples (NB raised).
+* **Thinking-summary gating spike** — confirm Opus `thinking: {display: "summarized"}` returns substantive summaries (a real account of the reasoning process, not a thin restatement of the conclusion) before the `get_reviewer_thinking` tool ships; if the summaries are not substantive, defer the feature.
 * **Grounding validation** — zero fabricated findings in test sessions before launch.
 * **Multi-turn coherence** — test 5–10 turn conversations for consistency.
 * **Response length guidelines** — when is 2–3 sentences right vs. a longer explanation?

@@ -21,6 +21,8 @@ erDiagram
     submissions ||--o{ chat_log : "follow-up turns (1:many)"
     submissions ||--o{ user_feedback : "finding/chat votes (1:many)"
     chat_log ||--o| user_feedback : "message vote (1:0..1)"
+    reviewer_log }o..o| prompts : "prompt provenance (soft, by prompt_hash)"
+    context_log }o..o| prompts : "prompt provenance (soft, by prompt_hash)"
 
     auth_users {
         uuid id PK "Supabase Auth-managed"
@@ -74,6 +76,7 @@ erDiagram
         text analysis_type
         jsonb extracted_context "5 fields per PRD 4a"
         text reasoning_summary "emitted output field; chat agent's sole submission context"
+        text thinking_summary "summarized reasoning process; internal (PRD9)"
         enum status "success|timeout|schema_error|api_error"
         text error_detail
         timestamp started_at
@@ -82,6 +85,8 @@ erDiagram
         text reviewer_backend
         int tokens_in
         int tokens_out
+        text prompt_hash "soft ref to prompts; content-addressed"
+        text user_template_hash "soft ref to prompts"
     }
 
     critique_log {
@@ -101,6 +106,7 @@ erDiagram
         enum status "success|timeout|schema_error|api_error|no_findings|inconclusive"
         jsonb findings "empty array on no_findings; null on fail/inconclusive"
         text reasoning_summary "emitted output field; read by chat agent"
+        text thinking_summary "summarized reasoning process; read on demand by chat agent (PRD9)"
         text error_detail
         timestamp started_at
         timestamp completed_at
@@ -108,6 +114,8 @@ erDiagram
         text reviewer_backend "v1 Claude model; v2+ sandbox+claude etc."
         int tokens_in
         int tokens_out
+        text prompt_hash "soft ref to prompts; content-addressed"
+        text user_template_hash "soft ref to prompts"
     }
 
     submission_attachments {
@@ -145,6 +153,20 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+
+    prompts {
+        text prompt_hash PK "sha256 of assembled system prompt; content-addressed, per-reviewer"
+        enum reviewer_category "7 categories or context"
+        text system_prompt_text "exact system prompt; recoverable"
+        text user_template_hash "sha256 of deterministic user-message template"
+        text user_template_text "exact user-message template; recoverable"
+        text model "raw"
+        text effort "raw (e.g. high)"
+        text thinking_display "raw (omitted | summarized)"
+        int max_tokens "raw"
+        jsonb output_schema "raw structured-output schema"
+        timestamp first_seen_at
+    }
 ```
 
 ## Reading the relationships
@@ -163,6 +185,7 @@ erDiagram
 | `submissions` → `chat_log` | 1 : many | One row per Phase-3 follow-up chat turn. |
 | `submissions` → `user_feedback` | 1 : many | One row per thumbs up/down on a finding or chat message (Q3-2 / Q4b-5); votes are changeable (upsert). |
 | `chat_log` → `user_feedback` | 1 : 0..1 | A chat-message vote references `chat_log.id`; finding votes reference (`request_id`, `reviewer_category`, `finding_index`) instead. |
+| `reviewer_log` / `context_log` → `prompts` | many : 0..1 | **Soft** reference by `prompt_hash` (no hard FK, mirroring the denylist note) — a content-addressed link to the exact assembled prompt. `prompts` is a standalone registry, not a child of `submissions`. |
 
 ## Key structural decisions
 
@@ -172,6 +195,7 @@ erDiagram
 - **Separation of input vs. output** — raw text lives on `submission_text` and files on `submission_attachments`; `submissions` holds only metadata. Critiques, context, and reviewer runs are derived artifacts on their own tables. The assembled report is reconstructed from `reviewer_log` + `critique_log` report-level fields (no `final_report` blob, XC-1), with a pre-rendered HTML copy in Supabase Storage keyed by `request_id` (XC-10).
 - **`reviewer_backend` is free text** — lets v2 hybrid (LLM + R sandbox) and v3 external-API reviewers be logged without a schema migration; it is also the authoritative per-reviewer model record (Q4-4), with `submissions.model_version` the submission-level default (v1: Opus, XC-4).
 - **`user_feedback` is a single table for both finding and chat votes** — findings have no unique id (they live in the `reviewer_log.findings` array), so finding votes are keyed by (`request_id`, `reviewer_category`, `finding_index`); chat votes reference `chat_log.id`. Votes are changeable, so each target is a single upserted row (Q3-2 / Q4b-5).
+- **`prompts` is a content-addressed registry, not a child of `submissions`.** Keyed by the per-reviewer `prompt_hash` (the address *and* identity of one assembled system prompt), it dereferences to stored prompt/template text so any logged result is recoverable; decoding config is stored raw (not hashed). `reviewer_log`/`context_log` link to it via a soft `prompt_hash` reference (no hard FK, to avoid write-ordering coupling), and it is exempt from the 12-month scrub (Circuit's own prompts, not user data).
 - **Forward-compat** — JSONB on `extracted_context` and `findings` accommodates field-level refinement without migrations; the chat agent runs a fixed model (Sonnet 4.6) so no per-row model column on `chat_log` in v1.
 
 ## Mermaid syntax notes
