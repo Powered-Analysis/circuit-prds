@@ -44,6 +44,7 @@ Browser (User)
       Backend (async Python dispatcher + reviewer functions + chat agent)
         → External APIs:
             Anthropic API (direct LLM calls for all reviewers + chat)
+            PromptLayer (eval/dev/CI only — reviewer-prompt versioning, ground-truth corpus dataset, eval-run tracing + scoring dashboards; not in the production request path — PRD 7)
             Supabase Auth (email+password + Google OAuth / session)
             Supabase Postgres (submissions, submission_text, critique_log, context_log, submission_attachments, reviewer_log, chat_log, user_feedback, prompts, user_profiles, rate limits)
             Supabase Storage (figure and report file uploads)
@@ -452,13 +453,14 @@ There are **two logically distinct SSE streams with two transports**, because th
 * SUPABASE_URL: Supabase API base URL.
 * SUPABASE_ANON_KEY: Used by frontend for public (client-side) Supabase calls.
 * SUPABASE_SERVICE_ROLE_KEY: Used by backend for privileged Postgres operations (writing to submissions, critique_log, context_log, submission_attachments, reviewer_log, chat_log, prompts, and user_profiles consent fields).
+* PROMPTLAYER_API_KEY: Eval/dev/CI only — used by the PRD 7 evaluation harness for reviewer-prompt versioning, corpus dataset access, and eval-run tracing. Not set in (and not required by) the production serving environment.
 * Any frontend variables needed for connecting UI to backend.
 
 Secret management: Fly.io secrets vault (fly secrets set) is the default. No secrets in version control. Rotation policy to be documented.
 
 TODOs:
 
-* No additional third-party keys/services are required for v1 — Anthropic + Supabase only (A-4).
+* Production runtime requires only Anthropic + Supabase keys (A-4). The **offline evaluation loop (PRD 7)** additionally uses **PromptLayer** (`PROMPTLAYER_API_KEY`), scoped to the dev/CI environment — it is never in the production serving path, so A-4's production-runtime guarantee is preserved.
 * Environment strategy: one production environment plus dev/staging branches (A-3).
 
 ---
@@ -487,6 +489,6 @@ All architecture choices in v1 should explicitly avoid blocking these upgrade pa
 1. Fly.io account: deferred (A-1) — record org/app name once created.
 2. Custom domain: decided **yes** (A-5) — a custom domain (e.g., `app.getcircuit.app`) will be in place before launch; work around it during initial development and complete DNS setup before launch.
 
-Resolved (no longer open): SSE event structure and payload format (XC-6) — see the **SSE Event Contract** under Streaming Architecture above, including the streaming→report transition; reviewers' model = Opus `effort: high` for all reviewers (XC-4); no system-wide spend ceiling / CAPTCHA / domain restriction in v1 (XC-5); environment strategy = one production + dev/staging branches (A-3); no additional third-party keys beyond Anthropic + Supabase (A-4); frontend framework = React with TypeUI (A-6 / Q10-1); v1 free tier assumed sufficient for ~50 concurrent users (A-2).
+Resolved (no longer open): SSE event structure and payload format (XC-6) — see the **SSE Event Contract** under Streaming Architecture above, including the streaming→report transition; reviewers' model = Opus `effort: high` for all reviewers (XC-4); no system-wide spend ceiling / CAPTCHA / domain restriction in v1 (XC-5); environment strategy = one production + dev/staging branches (A-3); no additional third-party keys in the production runtime beyond Anthropic + Supabase (A-4) — the offline eval harness (PRD 7) adds PromptLayer, dev/CI-only; frontend framework = React with TypeUI (A-6 / Q10-1); v1 free tier assumed sufficient for ~50 concurrent users (A-2).
 
 ---

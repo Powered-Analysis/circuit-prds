@@ -112,6 +112,7 @@ PRD 7: Evaluation Framework & Ground Truth Corpus
 * Evaluation protocol is recall-primary: focus on identifying as many true errors as possible.
 * Specifies both internal (developer) and end-user reporting formats for evaluation results.
 * Evaluation harness runs as SQL queries against `reviewer_log`, enabled by PRD 4's per-reviewer persistence model.
+* Uses **PromptLayer** as the offline eval tooling layer — reviewer-prompt versioning, ground-truth corpus as a versioned dataset, eval-run tracing, and scoring/diff dashboards — sitting around (not replacing) the SQL scoring, and dev/CI-only (never in the production request path).
 * Dependency Note: Corpus development to start concurrently with engine PRDs, not after them, to avoid lengthy critical path delays. This is one of the biggest risks to the whole project and should be considered at all stages of backend development.
 
 ---
