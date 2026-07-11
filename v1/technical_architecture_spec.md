@@ -34,6 +34,7 @@ Circuit v1 is a single-container web application deployed on Fly.io, hosting bot
 
 * Supabase: Manages authentication (email+password and Google OAuth via Supabase Auth, per PRD 1; session management), user data, file storage, and activity logging in Postgres.
 * Anthropic API: Powers all LLM calls (context reviewer, 7 critique reviewers, chat agent). Called directly by the Python backend — no SDK orchestrator layer.
+* PromptLayer (eval/dev/CI only): Evaluation tooling for the PRD 7 offline harness — reviewer-prompt versioning, ground-truth corpus hosted as a version-pinned dataset, per-call eval-run tracing, and scoring/diff dashboards. Never in the production request path, so A-4's production-runtime guarantee (Anthropic + Supabase only) is preserved.
 
 ### Component Diagram (described)
 
