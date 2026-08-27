@@ -69,7 +69,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
   * **Mean-based claims on plausibly skewed data** without acknowledging skew.
   * **Single-customer dominance unacknowledged** (one new account explains all growth).
   * **Capping or winsorizing mentioned without impact.**
-  * **Absent outlier discussion on outlier-prone data** (revenue, session length, support tickets).
+  * **Absent outlier discussion on outlier-prone data** (revenue, session length, support tickets) — fired only when the conclusion actually rests on an aggregate statistic (mean, total, growth rate) that outliers could plausibly distort; a passing mention of outlier-prone data with no precision-sensitive claim is not a finding.
   * **Cannot verify from text alone:** can't recompute with/without outliers from text — state this limitation and point the user to check it against the data.
 * **Data Visualization Scope** (Priority: P0) — checks whether uploaded figures (or charts described in text) misrepresent the data. **This reviewer has direct visual access via multimodal API calls** when figures are uploaded. Failure modes:
   * **Y-axis truncation** that exaggerates visible differences.
@@ -151,7 +151,6 @@ Reviewers are invisible as discrete components. Findings render with `error_cate
 #### Outstanding Questions
 
 * **Figure handling in v1 (cross-PRD with PRD 2 and PRD 10)** — confirm Data Visualization ships in v1 with image upload (recommendation: yes). If no, scope reviewer to text-described charts only.
-* **Outliers fire policy** — flag absent outlier discussion as a finding in its own right, or only flag mentioned outlier handling? Affects noise.
 * **Per-reviewer recall target** — calibrate against PRD 7 corpus rather than picking up front. Likely lower than PRD 5 due to the text-only constraint.
 * **Per-finding confidence score (cross-PRD with PRD 3 and PRD 5)** — whether to add a continuous per-finding confidence signal alongside the limitation note.
 * **v2 migration ordering** — first candidates for R sandbox (Small Sample? Outliers?) and for MCP/data access (Missing Data?). Not a v1 decision but worth flagging.
