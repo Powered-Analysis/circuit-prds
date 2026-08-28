@@ -163,7 +163,7 @@ User completes authentication (PRD 1), lands on the submission interface. First-
 -----
 #### Technical Considerations
 
-* SPA served from the same Fly.io container as the backend. Recommended component library: **TypeUI** (per `prd_breakdown.md`), with React + Tailwind + headless components as the fallback if TypeUI doesn't fit brand voice or customization needs.
+* SPA served from the same Fly.io container as the backend. Stack: **Vite + React + TypeScript + Tailwind**, with headless component primitives where needed (A-6 / Q10-1). Chosen for maximum LLM familiarity — the agent team builds and maintains the frontend, and this stack has the deepest model exposure.
 * Composite components to own in one place: `SubmissionInterface`, `LoadingState`, `ReportSummary`, `FindingCard`, `WalkAwayCard`, `UnavailableCategoryNotice`, `ChatThread`, `ChatInput`. These wrap underlying primitives.
 * SSE consumer for both reviewer-completion events (PRD 4) and chat agent streaming (PRD 4b), per the **SSE Event Contract** in the Technical Architecture Spec (XC-6): Stream A (the `POST /api/submissions` response, read via `fetch()` + `ReadableStream`) drives the progress bar via `progress` events and renders the report on the terminal `report` event; Stream B (a persistent `EventSource` on `GET /api/sessions/{session_id}/stream`) drives chat via `delta` / `message_complete`. The frontend ignores unknown event names (forward-compat).
 * State management: lightweight. Most state is server-side. Frontend manages draft, loading-state progress, current report (loaded via backend from `critique_log`/`reviewer_log`/`context_log`), and chat session.

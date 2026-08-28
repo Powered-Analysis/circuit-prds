@@ -153,7 +153,7 @@ PRD 10: Web Application & User Experience
 * Findings/Report UI: per-finding rendering, group and sort by severity, clear explanation plus next-step guidance, results summary (verdict, count, highest severity), and distinct "walk away" outcome framing.
 * Note on consolidation: This unified PRD ensures no coordination overhead between the two most coupled user-facing surfaces.
 * Follow-up conversation interface: after the initial report is displayed, the user can submit follow-up questions to the chat agent. The UX must make clear that follow-up responses draw on the original review context, not a new analysis.
-* Consider using [TypeUI](https://www.typeui.sh/#faq) for building web interface
+* Web interface stack: Vite + React + TypeScript + Tailwind (see PRD 10, Technical Considerations)
 
 ---
 
