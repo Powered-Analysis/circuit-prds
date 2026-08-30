@@ -132,7 +132,15 @@ jobs:
       - name: Exclude circuit-main from the working tree
         run: echo "circuit-main/" >> .git/info/exclude
 
+      # CIRCUIT_DISPATCH_TOKEN (= CIRCUIT_WRITE_TOKEN) lets PM raise a
+      # repository_dispatch at circuit — the same Contents:W-only mechanism
+      # notify-circuit.yml already uses — without granting this token
+      # issues:write on circuit itself. The receiving workflow in circuit
+      # (pm-issue-relay.yml) does the actual `gh issue create` there, on
+      # CIRCUIT_AUTHOR_TOKEN, which already has that permission.
       - name: Run PM (issue response)
+        env:
+          CIRCUIT_DISPATCH_TOKEN: ${{ secrets.CIRCUIT_WRITE_TOKEN }}
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -146,15 +154,27 @@ jobs:
             circuit-main/docs/team/product-manager.md and
             circuit-main/docs/team/operating-agreement.md in full and follow
             them. Read the issue body and every comment on it, then take
-            whatever action fits your role: reply with an answer, or open a
+            whatever action fits your role: reply with an answer, open a
             pm/* PR with a doc change if the request implies editing a PRD
-            or prd_breakdown.md. This token is scoped to circuit-prds only,
-            so you cannot file issues in circuit from here — if the request
-            calls for that, say so in your reply and note it for the next
-            daily PM run on Fly (which holds PM_GROOMING_TOKEN) to file,
-            referencing this issue number. End by posting a comment on this
-            issue summarizing what you did, or explaining why no action was
-            taken. Never commit the circuit-main/ directory.
+            or prd_breakdown.md, or file a conformance issue in circuit.
+
+            Your github_token is scoped to circuit-prds only, so you cannot
+            call the circuit issues API directly. Instead, for each
+            conformance issue to file, run (do not use Bash(curl *), use gh):
+
+              GH_TOKEN=$CIRCUIT_DISPATCH_TOKEN gh api --method POST \
+                -H "Accept: application/vnd.github+json" \
+                /repos/Powered-Analysis/circuit/dispatches \
+                -f event_type=conformance-issue \
+                -f client_payload[title]='<issue title>' \
+                -f client_payload[body]='<issue body, reference this issue: ${{ github.event.repository.html_url }}/issues/${{ github.event.issue.number }}>'
+
+            This raises a repository_dispatch that circuit's
+            pm-issue-relay.yml turns into a real issue — one dispatch per
+            issue you want filed. End by posting a comment on this issue
+            summarizing what you did (including any conformance-issue
+            dispatches sent), or explaining why no action was taken. Never
+            commit the circuit-main/ directory.
 
       - name: Alert on failure
         if: failure()
