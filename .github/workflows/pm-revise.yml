@@ -146,12 +146,15 @@ jobs:
             circuit-main/docs/team/product-manager.md and
             circuit-main/docs/team/operating-agreement.md in full and follow
             them. Read the issue body and every comment on it, then take
-            whatever action fits your role: reply with an answer, open a
+            whatever action fits your role: reply with an answer, or open a
             pm/* PR with a doc change if the request implies editing a PRD
-            or prd_breakdown.md, or file conformance issues in circuit if
-            asked to. End by posting a comment on this issue summarizing what
-            you did, or explaining why no action was taken. Never commit the
-            circuit-main/ directory.
+            or prd_breakdown.md. This token is scoped to circuit-prds only,
+            so you cannot file issues in circuit from here — if the request
+            calls for that, say so in your reply and note it for the next
+            daily PM run on Fly (which holds PM_GROOMING_TOKEN) to file,
+            referencing this issue number. End by posting a comment on this
+            issue summarizing what you did, or explaining why no action was
+            taken. Never commit the circuit-main/ directory.
 
       - name: Alert on failure
         if: failure()
