@@ -57,7 +57,6 @@ Also applies: **Q5-5** (token cost incl. Data Viz), **Q7-2** (recall targets), *
 
 | ID | Question | Context & Implications | Answer / Decision |
 | --- | --- | --- | --- |
-| Q6-2 | **Outliers fire policy** — flag *absent* outlier discussion as a finding in its own right, or only flag *mentioned* outlier handling? | Flagging absence increases recall but also noise. Affects false-positive rate. | We are choosing to defer this open question for now. |
 | Q6-6 | **v2 migration ordering** (not a v1 decision, flagged for planning). | First candidates for an R sandbox (Small Sample? Outliers?) and for MCP/data access (Missing Data?). Worth recording the intended order now even though it's out of v1 scope. | We are choosing to defer this open question for now. |
 | Q6-7 | **Failure-mode prioritization** for the four computation categories. | Needs Nicky's SME review, same as Q5-1 but for the text-limited categories (where recall will likely be lower). | See Q5-1 |
 
