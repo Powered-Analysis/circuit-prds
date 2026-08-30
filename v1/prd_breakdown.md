@@ -47,7 +47,7 @@ PRD 3: Report Output Format & Severity Taxonomy
 
 * Defines the structured output schema for reviews, including:
   * Per-finding: error category, severity rating, plain-English explanation, supporting evidence, and next-step guidance (detailed remediation prompts on demand via the chat agent, PRD 4b). Each reviewer return also carries an emitted `reasoning_summary` field (internal only) — see PRD 3.
-* Report-level output: total finding count, highest severity present, overall verdict ("usable", "needs revision", "walk away"), and verdict derivation logic.
+* Report-level output: total finding count, highest severity present, overall verdict ("usable", "needs revision", "walk away"), and verdict derivation logic (settled: Walk Away iff any Critical + Not Fixable finding; otherwise Needs Revision iff any Critical finding; otherwise Usable — Standard findings never move the verdict).
 * Articulates definitions for each severity level for user understanding. Some severity categorizations will be technical, while others are more substantive. Nicky will provide SME for these categorizations.
 * Severity taxonomy is resolved to two levels — **Critical / Standard** (defined in PRD 3).
 * Dependency Note: These contracts are the basis for Reviewer and Engine PRDs.

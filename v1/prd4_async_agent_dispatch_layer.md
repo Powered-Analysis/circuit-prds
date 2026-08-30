@@ -60,7 +60,7 @@ PRD 4 defines Circuit v1's async dispatch engine: a Python-native dispatcher tha
   * The dispatcher validates every result against a Pydantic model (`ReviewerResult`) as a semantic layer: structured outputs guarantees *structure*, Pydantic enforces *values* (e.g., enum membership, severity within the PRD 3 taxonomy). The uniform reviewer interface is enforced here, at the Python boundary — not by the LLM output mechanism — so v2/v3 sandbox/rules reviewers conform without using an LLM at all.
   * On API error (5xx/timeout), `stop_reason: refusal`, or Pydantic validation failure, the dispatcher performs a single immediate retry. The **initial failure reason** (the failure state that triggered the retry) is recorded in the database (`reviewer_log.error_detail`) with the retry. On second failure the row is logged with `status = api_error` and the category is marked unavailable in the report.
 * **Failure Isolation** (Priority: P0)
-  * Reviewer timeout: 60 seconds per reviewer (tunable). Timed-out categories are marked unavailable; aggregation continues with remaining results.
+  * Reviewer timeout: 120 seconds per reviewer attempt (tunable via `reviewer_timeout_seconds`) — enough headroom for a high-effort adaptive-thinking pass; the p95 <60s figure in PRDs 5/6 is a latency *target*, not this cutoff. If reviewers routinely approach the limit, the remedy is to bound the reasoning (cap the adaptive-thinking budget — reviewers are single-turn structured-output calls, so there is no turn count to limit), not to raise the timeout. Categories that time out on both attempts are marked unavailable; aggregation continues with remaining results.
   * Malformed output: logged as `schema_error` on `reviewer_log`; category skipped in final report; other reviewers unaffected.
   * Single-reviewer failures must never block report delivery.
 * **Streaming** (Priority: P1)
@@ -83,7 +83,7 @@ The user submits an analysis; the dispatcher takes over with no additional confi
 
 **Edge Cases**
 
-* **Reviewer timeout** — category marked unavailable; report continues with remaining findings.
+* **Reviewer timeout** — retried once like any other reviewer failure; a category that times out on both attempts is marked unavailable and the report continues with remaining findings.
 * **Malformed reviewer output** — logged as schema violation; category skipped; UI not blocked.
 * **Malformed/refused return** — native structured outputs makes structural failure rare; the residual modes are API refusal or semantic validation failure. One immediate retry; on second failure, marked unavailable. Validation-failure rates above ~5% per reviewer signal a prompt or schema problem (PRDs 5/6).
 * **Session end** — there is **no idle timeout**. A session persists as long as the user keeps the app open and the Machine is running. The dispatcher evicts in-memory session state when the user closes/leaves the app (SSE connection closes, `FastAPI`/`Starlette` handle the connection lifecycle natively), starts a new submission, or when the Machine restarts (deploy/crash/maintenance). The report remains visible (persisted in `critique_log`) and copyable/exportable regardless. On a Machine restart the user sees a session-expired message and resubmits — v1 does not rehydrate from Postgres (deferred to v2). Because v1 runs a single always-on Machine (`auto_stop_machines = "off"`, per the Technical Architecture Spec), Fly never suspends it on idle; the only session-loss event is a Machine restart, which is rare.
