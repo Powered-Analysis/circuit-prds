@@ -1,0 +1,103 @@
+name: PM revise
+
+on:
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: pm-revise-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  revise:
+    if: >
+      (github.event_name == 'pull_request_review' &&
+       github.event.review.user.login == 'nickybell' &&
+       github.event.review.state != 'approved' &&
+       github.event.pull_request.state == 'open' &&
+       startsWith(github.event.pull_request.head.ref, 'pm/')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == 'nickybell' &&
+       github.event.issue.pull_request != null &&
+       github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Resolve PR state and head ref
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "issue_comment" ]; then
+            NUMBER="${{ github.event.issue.number }}"
+          else
+            NUMBER="${{ github.event.pull_request.number }}"
+          fi
+          # Live re-check, not the triggering event's payload - a PR can merge
+          # in the few seconds between a comment/review firing this workflow
+          # and this step actually running (e.g. an "LGTM" comment immediately
+          # followed by clicking merge), and the payload's state is a snapshot
+          # from the moment the event fired, not from now.
+          PR_JSON=$(gh pr view "$NUMBER" --repo "${{ github.repository }}" --json headRefName,state)
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "head_ref=$(echo "$PR_JSON" | jq -r .headRefName)" >> "$GITHUB_OUTPUT"
+          echo "state=$(echo "$PR_JSON" | jq -r .state)" >> "$GITHUB_OUTPUT"
+
+      - name: Guard closed/merged or non-pm PR
+        if: steps.pr.outputs.state != 'OPEN' || !startsWith(steps.pr.outputs.head_ref, 'pm/')
+        run: |
+          echo "PR #${{ steps.pr.outputs.number }} is state=${{ steps.pr.outputs.state }}, head=${{ steps.pr.outputs.head_ref }} — nothing to do."
+          exit 0
+
+      - name: Checkout PR branch
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.head_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout circuit team docs
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
+        uses: actions/checkout@v4
+        with:
+          repository: Powered-Analysis/circuit
+          token: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+          path: circuit-main
+          sparse-checkout: docs/team
+          persist-credentials: false
+
+      - name: Exclude circuit-main from the PR branch
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
+        run: echo "circuit-main/" >> .git/info/exclude
+
+      - name: Run PM (revision pass)
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          prompt: |
+            You are the product manager responding to Nicky's review on
+            circuit-prds PR #${{ steps.pr.outputs.number }}. Read
+            circuit-main/docs/team/product-manager.md (§ Revision) and
+            circuit-main/docs/team/operating-agreement.md in full and follow
+            them exactly: rebase on main, answer every comment with a doc
+            change or a stated reason, keep prd_breakdown.md in sync, and end
+            with a feedback-to-commit map. Never commit the circuit-main/
+            directory.
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+        run: scripts/team/slack-post.sh "pm-revise failed on PR #${{ steps.pr.outputs.number }} — see ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
