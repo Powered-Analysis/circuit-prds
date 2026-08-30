@@ -80,6 +80,12 @@ jobs:
       - name: Run PM (revision pass)
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
         uses: anthropics/claude-code-action@v1
+        env:
+          # circuit-scoped, Issues r/w only - lets the revise agent file
+          # conformance issues in circuit directly (product-manager.md
+          # § Revision step 4) instead of deferring to a PR comment the
+          # daily PM can't read.
+          PM_GROOMING_TOKEN: ${{ secrets.PM_GROOMING_TOKEN }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
@@ -91,7 +97,10 @@ jobs:
             circuit-main/docs/team/operating-agreement.md in full and follow
             them exactly: rebase on main, answer every comment with a doc
             change or a stated reason, keep prd_breakdown.md in sync, and end
-            with a feedback-to-commit map. Never commit the circuit-main/
+            with a feedback-to-commit map. If a revision decision creates
+            code work in the circuit repo, file it per § Revision step 4
+            (PM_GROOMING_TOKEN is in your env for gh calls against
+            Powered-Analysis/circuit). Never commit the circuit-main/
             directory.
 
       - name: Alert on failure
