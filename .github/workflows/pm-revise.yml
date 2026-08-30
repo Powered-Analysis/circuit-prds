@@ -11,10 +11,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  id-token: write
+  contents: read        # checkout the PR branch
+  pull-requests: read   # gh pr view in "Resolve PR state"
 
 jobs:
   revise:
@@ -70,7 +68,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Powered-Analysis/circuit
-          token: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+          token: ${{ secrets.CIRCUIT_READ_TOKEN }}
           path: circuit-main
           sparse-checkout: docs/team
           persist-credentials: false
@@ -84,6 +82,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to Nicky's review on

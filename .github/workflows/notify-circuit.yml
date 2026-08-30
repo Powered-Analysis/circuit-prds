@@ -4,13 +4,15 @@ on:
   push:
     branches: [main]
 
+permissions: {}
+
 jobs:
   dispatch:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger submodule sync in circuit
         env:
-          GH_TOKEN: ${{ secrets.SUBMODULE_SYNC_TOKEN }}
+          GH_TOKEN: ${{ secrets.CIRCUIT_WRITE_TOKEN }}
           PRDS_SHA: ${{ github.sha }}
         run: |
           gh api --method POST \

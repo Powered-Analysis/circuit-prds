@@ -27,7 +27,7 @@ jobs:
 
     runs-on: ubuntu-latest
     permissions:
-      contents: read  # Checkout only; tag write uses WORKFLOW_PAT via GH_TOKEN override
+      contents: read  # Checkout only; tag write uses CIRCUIT_PRDS_WRITE_TOKEN via GH_TOKEN override
 
     steps:
       - name: Checkout (full history + tags)
@@ -51,14 +51,14 @@ jobs:
       - name: Advance baseline tag
         env:
           TARGET_SHA: ${{ steps.resolve.outputs.sha }}
-          WORKFLOW_PAT: ${{ secrets.WORKFLOW_PAT }}
+          CIRCUIT_PRDS_WRITE_TOKEN: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
         run: |
           set -euo pipefail
           OLD=$(git rev-parse prd-propagation-baseline 2>/dev/null || echo "(none)")
           FULL_SHA=$(git rev-parse "$TARGET_SHA")
 
           # git push is blocked for tags spanning workflow-file commits; use the REST API instead.
-          GH_TOKEN="$WORKFLOW_PAT" gh api -X PATCH \
+          GH_TOKEN="$CIRCUIT_PRDS_WRITE_TOKEN" gh api -X PATCH \
             "repos/${{ github.repository }}/git/refs/tags/prd-propagation-baseline" \
             -f sha="$FULL_SHA" \
             -F force=true

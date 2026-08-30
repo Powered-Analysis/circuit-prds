@@ -27,8 +27,7 @@ jobs:
   propagate:
     runs-on: ubuntu-latest
     permissions:
-      contents: write       # Push baseline tag, let action create branch + commit
-      pull-requests: write  # Open / close PRs, add labels
+      contents: read
 
     steps:
       - name: Checkout (full history + tags)
@@ -36,11 +35,12 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
 
       - name: Gate — debounce and stale-PR lifecycle
         id: gate
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           # workflow_dispatch bypasses the 1-hour debounce — explicit manual runs always proceed.
           MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
@@ -159,7 +159,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           prompt: |
             Read `.github/prd-propagation-prompt.md` for your task instructions.
             Read `.github/prd-propagation-context.md` for the run-specific context (changed files, diff, and analyzed-sha).
