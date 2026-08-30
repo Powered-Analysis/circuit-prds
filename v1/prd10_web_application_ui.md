@@ -79,7 +79,7 @@ PRD 10 owns Circuit v1's full user-facing surface — the single web app handlin
 * **Error Handling** (Priority: P0) — plain English, actionable, never lose the submitted text.
   * **Gate 1 client rejection** — inline error adjacent to input/attachment; input editable.
   * **Gate 1 server rejection** — inline error in submission interface with the backend's `submissions.rejection_message`.
-  * **Gate 2 context-reviewer rejection** — return to submission view with rejection_message inline. User's text retained in the editable textarea for edit-and-resubmit, paired with a visible clear/reset control.
+  * **Gate 2 context-reviewer rejection** — return to submission view with the canonical rejection copy for the returned `rejection_type` rendered inline (PRD 4a Step 2b is the source of truth; the frontend renders, does not reword). User's text retained in the editable textarea for edit-and-resubmit, paired with a visible clear/reset control.
   * **Category did not produce findings** — always a labeled placeholder in the report, never a silent omission, and the copy distinguishes the reason (per PRD 3 outcome states): "could not be evaluated — not enough information" (`inconclusive`, no resubmit prompt) vs. "could not be completed — a technical error occurred" (`timeout`/`schema_error`/`api_error`, with a resubmit affordance). Visually de-emphasized.
   * **Server errors (5xx)** — toast/modal acknowledges, preserves submission, offers retry. No error codes shown to the user.
   * **Rate-limit hit** — submit disabled with inline explanation and reset time.

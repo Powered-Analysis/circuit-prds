@@ -107,7 +107,7 @@ Indexes: `(request_id, position)`, `(attachment_type)`, `(uploaded_at)`, and a p
 | `request_id` | FK to submissions, PK | Foreign key + primary key (1:1 with parent submission). |
 | `context_approved` | boolean | True if the context reviewer accepted the submission; False if rejected. |
 | `rejection_type` | enum | Context-rejection reason: `raw_data`, `conversational_prompt`, `non_analytical`, `incoherent`, `not_english`, `other`. Null on acceptance. |
-| `rejection_message` | text | Plain-English rejection returned to user. Null on acceptance. |
+| `rejection_message` | text | Retained but always null — the context reviewer emits only `rejection_type`, and user-facing rejection copy is rendered UI-side from it (PRD 4a Step 2b). |
 | `analysis_domain` | text | Subject-matter domain (e.g., marketing attribution, clinical efficacy). Null on rejection. |
 | `analysis_type` | text | Methodology category (e.g., experimental, observational, descriptive). Null on rejection. |
 | `extracted_context` | JSONB | Structured context for downstream consumers. Five fields per PRD 4a: `research_question`, `data_sources` (incl. time period and stated limitations), `hypotheses`, `analytic_methods`, `key_findings` — fields null/empty when unstated; JSONB allows field-level refinement without migration. Null on rejection. |
