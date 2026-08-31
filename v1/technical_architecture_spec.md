@@ -246,7 +246,7 @@ context_log (child — one row per submission that reaches the context reviewer;
 | request_id | FK to submissions, PK | Parent submission (1:1 relationship) |
 | context_approved | boolean | True if accepted; False if rejected. |
 | rejection_type | enum | Context-reviewer rejection reason: raw_data, conversational_prompt, non_analytical, incoherent, not_english, other (per PRD 9). Null on acceptance. |
-| rejection_message | text | Plain-English rejection message returned to user. Null on acceptance. |
+| rejection_message | text | Retained but always null — user-facing rejection copy is rendered UI-side keyed by rejection_type (PRD 4a Step 2b). |
 | analysis_domain | text | Domain inferred by context reviewer (e.g., marketing attribution). Null on rejection. |
 | analysis_type | text | Methodology category (e.g., observational). Null on rejection. |
 | extracted_context | JSONB | Structured context for downstream consumers. Five fields per PRD 4a: research_question, data_sources (incl. time period and stated limitations), hypotheses, analytic_methods, key_findings — fields null/empty when unstated. JSONB accommodates field-level refinement without migration; the signal for refinement is whether reviewers fail because of missing context, which appears in evaluation. Null on rejection. |
