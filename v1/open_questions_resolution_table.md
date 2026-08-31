@@ -97,11 +97,7 @@ Also applies: **XC-12** (thinking-summary gating spike).
 
 ## Technical Architecture Spec
 
-Also applies: **Q9-4** (Supabase backup).
-
-| ID | Question | Context & Implications | Answer / Decision |
-| --- | --- | --- | --- |
-| A-1 | **Fly.io account/org** — has it been created? Record the org/app name. | Operational prerequisite to deployment; capture the names in the spec once created. | Defer |
+No open rows of its own — **Q9-4** (Supabase backup) also applies here.
 
 ---
 
