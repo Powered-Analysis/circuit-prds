@@ -18,4 +18,8 @@ jobs:
       - name: Trigger submodule sync in circuit
         env:
           GH_TOKEN: ${{ secrets.CIRCUIT_DISPATCH_TOKEN }}
-        run: gh workflow run sync-prds-submodule.yml -R Powered-Analysis/circuit
+        # --ref is required: without it, gh resolves circuit's default branch
+        # via GraphQL (repository.defaultBranchRef), which the Actions-only
+        # CIRCUIT_DISPATCH_TOKEN can't read. Passing --ref goes straight to the
+        # REST dispatch endpoint, which needs only Actions:write.
+        run: gh workflow run sync-prds-submodule.yml -R Powered-Analysis/circuit --ref main
