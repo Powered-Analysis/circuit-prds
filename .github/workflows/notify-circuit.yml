@@ -1,0 +1,21 @@
+name: Notify circuit of PRD changes
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      # CIRCUIT_DISPATCH_TOKEN holds Actions read/write on circuit and
+      # nothing else - enough to fire sync-prds-submodule.yml's
+      # workflow_dispatch, unable to touch code, issues, or PRs. Its
+      # predecessor (CIRCUIT_WRITE_TOKEN) needed Contents write only because
+      # repository_dispatch demands it; workflow_dispatch doesn't.
+      - name: Trigger submodule sync in circuit
+        env:
+          GH_TOKEN: ${{ secrets.CIRCUIT_DISPATCH_TOKEN }}
+        run: gh workflow run sync-prds-submodule.yml -R Powered-Analysis/circuit
