@@ -5,6 +5,8 @@ on:
     types: [submitted]
   issue_comment:
     types: [created]
+  issues:
+    types: [opened]
 
 concurrency:
   group: pm-revise-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -81,10 +83,10 @@ jobs:
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
         uses: anthropics/claude-code-action@v1
         env:
-          # circuit-scoped, Issues r/w only - lets the revise agent file
-          # conformance issues in circuit directly (product-manager.md
-          # § Revision step 4) instead of deferring to a PR comment the
-          # daily PM can't read.
+          # circuit-scoped and push-less (Issues r/w; Contents/PRs/Actions
+          # read) - lets the revise agent file conformance issues in circuit
+          # directly (product-manager.md § Revision step 4) instead of
+          # deferring to a PR comment the daily PM can't read.
           PM_GROOMING_TOKEN: ${{ secrets.PM_GROOMING_TOKEN }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -109,3 +111,70 @@ jobs:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
         run: scripts/team/slack-post.sh "pm-revise failed on PR #${{ steps.pr.outputs.number }} — see ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+  # Standalone issues on circuit-prds (not PR conversations) — the PM's
+  # event-triggered entry point for CEO requests filed as issues here. Same
+  # tokens as the revise job: CIRCUIT_PRDS_WRITE_TOKEN is the home-repo
+  # credential (all three surfaces), PM_GROOMING_TOKEN the cross-repo lever
+  # for filing conformance issues in circuit.
+  triage:
+    if: >
+      (github.event_name == 'issues' &&
+       github.event.action == 'opened' &&
+       github.event.issue.user.login == 'nickybell') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == 'nickybell' &&
+       github.event.issue.pull_request == null &&
+       github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout circuit team docs
+        uses: actions/checkout@v4
+        with:
+          repository: Powered-Analysis/circuit
+          token: ${{ secrets.CIRCUIT_READ_TOKEN }}
+          path: circuit-main
+          sparse-checkout: docs/team
+          persist-credentials: false
+
+      - name: Exclude circuit-main from the working tree
+        run: echo "circuit-main/" >> .git/info/exclude
+
+      - name: Run PM (issue response)
+        uses: anthropics/claude-code-action@v1
+        env:
+          PM_GROOMING_TOKEN: ${{ secrets.PM_GROOMING_TOKEN }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
+          claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          prompt: |
+            You are the product manager responding to a standalone GitHub
+            issue on circuit-prds: issue #${{ github.event.issue.number }}.
+            This is an issue thread, not a PR conversation — there is no
+            branch to rebase and no existing commits to answer for. Read
+            circuit-main/docs/team/product-manager.md and
+            circuit-main/docs/team/operating-agreement.md in full and follow
+            them. Read the issue body and every comment on it, then take
+            whatever action fits your role: reply with an answer, open a
+            pm/* PR with a doc change if the request implies editing a PRD
+            or prd_breakdown.md, or file a conformance issue in circuit
+            (PM_GROOMING_TOKEN is in your env for gh calls against
+            Powered-Analysis/circuit, e.g. GH_TOKEN="$PM_GROOMING_TOKEN"
+            gh issue create -R Powered-Analysis/circuit). End by posting a
+            comment on this issue summarizing what you did, or explaining
+            why no action was taken. Never commit the circuit-main/
+            directory.
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+        run: scripts/team/slack-post.sh "pm-revise (issue triage) failed on issue #${{ github.event.issue.number }} — see ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

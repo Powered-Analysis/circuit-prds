@@ -10,13 +10,12 @@ jobs:
   dispatch:
     runs-on: ubuntu-latest
     steps:
+      # CIRCUIT_DISPATCH_TOKEN holds Actions read/write on circuit and
+      # nothing else - enough to fire sync-prds-submodule.yml's
+      # workflow_dispatch, unable to touch code, issues, or PRs. Its
+      # predecessor (CIRCUIT_WRITE_TOKEN) needed Contents write only because
+      # repository_dispatch demands it; workflow_dispatch doesn't.
       - name: Trigger submodule sync in circuit
         env:
-          GH_TOKEN: ${{ secrets.CIRCUIT_WRITE_TOKEN }}
-          PRDS_SHA: ${{ github.sha }}
-        run: |
-          gh api --method POST \
-            -H "Accept: application/vnd.github+json" \
-            /repos/Powered-Analysis/circuit/dispatches \
-            -f event_type=prds-updated \
-            -f client_payload[sha]="$PRDS_SHA"
+          GH_TOKEN: ${{ secrets.CIRCUIT_DISPATCH_TOKEN }}
+        run: gh workflow run sync-prds-submodule.yml -R Powered-Analysis/circuit
