@@ -451,10 +451,12 @@ There are **two logically distinct SSE streams with two transports**, because th
 ### Required Secrets and Environment Variables
 
 * DATABASE_URL: The Supabase Postgres connection string. The backend talks to Postgres directly over asyncpg (a connection pool created at startup) — every table write (submissions, critique_log, context_log, submission_attachments, reviewer_log, chat_log) rides this connection, and the app will not boot without it.
-* ANTHROPIC_API_KEY: Used by backend for all LLM calls (reviewers and chat agent).
+* Anthropic credentials — two auth modes, resolved automatically at startup (`app/llm_client.py`); every LLM call (context reviewer, critique reviewers, chat agent) rides whichever mode is active:
+  * **Static key** — `ANTHROPIC_API_KEY`. Local dev, and any deploy that sets it. A set `ANTHROPIC_API_KEY` — even an empty string — outranks federation in the SDK's credential precedence, so it must be left unset in WIF mode.
+  * **Workload Identity Federation (recommended in production)** — no long-lived secret. The app mints short-lived Fly OIDC JWTs at runtime (in-app refresher, `app/fly_oidc.py`, over the Machine's `/.fly/api` socket) and the Anthropic SDK exchanges them for minutes-long API tokens. Configured via the four federation env vars the SDK auto-detects — `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE` — plus `FLY_OIDC_AUDIENCE` (non-secret, in `fly.toml`). Console-side setup and the full operational procedure live in `docs/engineering/deploy-runbook.md` § 2a.
 * SUPABASE_URL: Supabase API base URL.
-* SUPABASE_ANON_KEY: Used by frontend for public (client-side) Supabase calls.
-* SUPABASE_SERVICE_ROLE_KEY: Used by backend for privileged Supabase API operations (auth administration per PRD 1, Storage signed uploads per PRD 9a) — not for ordinary Postgres reads/writes, which go direct over DATABASE_URL. Declared in config ahead of the PRD 1/9a work; nothing in the runtime reads it until that lands.
+* SUPABASE_PUBLISHABLE_KEY: Used by frontend for public (client-side) Supabase calls (`sb_publishable_…` — Supabase's current key type, replacing the legacy `anon` key).
+* SUPABASE_SECRET_KEY: Used by backend for privileged Supabase API operations (auth administration per PRD 1, Storage signed uploads per PRD 9a) — not for ordinary Postgres reads/writes, which go direct over DATABASE_URL (`sb_secret_…`, replacing the legacy `service_role` key; it also rejects browser `User-Agent`s). Declared in config ahead of the PRD 1/9a work; nothing in the runtime reads it until that lands.
 * PROMPTLAYER_API_KEY: Eval/dev/CI only — used by the PRD 7 evaluation harness for reviewer-prompt versioning, corpus dataset access, and eval-run tracing. Not set in (and not required by) the production serving environment.
 * Any frontend variables needed for connecting UI to backend.
 
@@ -462,7 +464,7 @@ Secret management: Fly.io secrets vault (fly secrets set) is the default. No sec
 
 TODOs:
 
-* Production runtime requires only Anthropic + Supabase keys (A-4). The **offline evaluation loop (PRD 7)** additionally uses **PromptLayer** (`PROMPTLAYER_API_KEY`), scoped to the dev/CI environment — it is never in the production serving path, so A-4's production-runtime guarantee is preserved.
+* Production runtime requires only Anthropic credentials (static key or WIF federation identifiers) + Supabase keys (A-4). The **offline evaluation loop (PRD 7)** additionally uses **PromptLayer** (`PROMPTLAYER_API_KEY`), scoped to the dev/CI environment — it is never in the production serving path, so A-4's production-runtime guarantee is preserved.
 * Environment strategy: one production environment plus dev/staging branches (A-3).
 
 ---
