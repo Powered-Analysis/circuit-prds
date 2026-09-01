@@ -191,7 +191,7 @@ Decoding config (`model`, `effort`, `thinking_display`, `max_tokens`, `output_sc
 
 Uniqueness: `(request_id, target_type, reviewer_category, finding_index)` for findings and `(chat_log_id)` for chat messages, so a re-vote is an upsert rather than a new row.
 
-**user_profiles — privacy fields** (Priority: P0) — PRD 9 owns these columns; PRD 1 creates the table. Both are written via `SUPABASE_SERVICE_ROLE_KEY`. v2 upgrade (mandatory ack → genuine opt-in) requires no schema migration — only application logic changes. (There is no `retain_attachments` column in v1: the per-attachment opt-out and its background-deletion sweep were retired — see Q9-9. Attachments follow the standard retention policy; full data deletion is the only user-facing removal path.)
+**user_profiles — privacy fields** (Priority: P0) — PRD 9 owns these columns; PRD 1 creates the table. Both are written via `SUPABASE_SECRET_KEY`. v2 upgrade (mandatory ack → genuine opt-in) requires no schema migration — only application logic changes. (There is no `retain_attachments` column in v1: the per-attachment opt-out and its background-deletion sweep were retired — see Q9-9. Attachments follow the standard retention policy; full data deletion is the only user-facing removal path.)
 
 | Column | Type | Description |
 | --- | --- | --- |
@@ -231,7 +231,7 @@ PRD 9 doesn't own user-facing UX. Content requirements PRD 10 must implement:
 #### Technical Considerations
 
 * **Auditing scope (Q4-2):** there is no special compliance carve-out on persisting in-progress reviewer/context outputs in v1 — `reviewer_log` and `context_log` persist in full by default, with no redaction layer and no per-user persistence opt-out (either would break the PRD 7 evaluation, which depends on faithful per-reviewer outputs). The privacy posture rests on the controls defined in this PRD (disclosure, Circuit-team-only access, no external sharing or model training, the 12-month anonymization scrub, and the full data-deletion path), not on restricting what is logged. The one residual — `reasoning_summary` echoing user phrasing — is governed by the retention rule below (Q9-11). Revisit at the v2 opt-in-consent shift.
-* All writes use `SUPABASE_SERVICE_ROLE_KEY` (never the anon key).
+* All writes use `SUPABASE_SECRET_KEY` (never the publishable key).
 * JSONB for `findings` and `extracted_context` accommodates iteration without migration. (There is no `final_report` JSONB — the report is assembled from `reviewer_log` rows + `critique_log` report-level fields and stored as HTML in Storage, XC-1.)
 * Schema treated as append-only: new columns OK, removals/renames require a versioned migration plan.
 * `reviewer_backend` is free text (not enum) to accommodate v2 backends (sandbox+claude, rules, external_api) without migration.
