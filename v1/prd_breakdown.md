@@ -77,7 +77,7 @@ PRD 4a: Context Reviewer
 * Serves as the second validation gate (after PRD 2's structural validation): determines whether the submission is an analysis suitable for critique, or should be rejected.
 * Performs any one-time extraction (e.g., PDF parsing) so the 7 critique reviewers do not duplicate the work.
 * On acceptance: produces a dual-purpose structured output that is (a) passed as user-prompt context to each of the 7 critique reviewers and (b) the *sole* source of submission context for the Phase 3 chat agent (which never sees raw input). Domain, analysis type, and a structured context summary (research question, data sources, hypotheses, analytic methods, key findings) are all extracted (per PRD 4a / PRD 9).
-* On rejection: returns a structured rejection with a plain-English explanation to the user, preventing wasted tokens on critique reviewer calls.
+* On rejection: returns a structured rejection keyed by `rejection_type` (the reviewer emits no user-facing text; the canonical rejection copy is rendered UI-side from `rejection_type` per PRD 4a Step 2b / PRD 10), preventing wasted tokens on critique reviewer calls.
 * Includes prompt design, acceptance/rejection criteria, output schema, and edge case handling.
 * Dependency Note: PRD 4a is a prerequisite for the critique fan-out. The context reviewer must be specified and functional before PRDs 5 and 6 can be integration-tested, since it gates whether reviewers are invoked at all.
 
