@@ -71,7 +71,7 @@ erDiagram
         uuid request_id PK,FK "1:1 with submission"
         boolean context_approved "Gate 2 result"
         enum rejection_type "raw_data|conversational_prompt|non_analytical|incoherent|not_english|other"
-        text rejection_message
+        text rejection_message "retained; always null — copy rendered UI-side from rejection_type (PRD 4a Step 2b)"
         text analysis_domain
         text analysis_type
         jsonb extracted_context "5 fields per PRD 4a"
