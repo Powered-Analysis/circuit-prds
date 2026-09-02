@@ -83,7 +83,7 @@ PRD 10 owns Circuit v1's full user-facing surface — the single web app handlin
   * **Category did not produce findings** — always a labeled placeholder in the report, never a silent omission, and the copy distinguishes the reason (per PRD 3 outcome states): "could not be evaluated — not enough information" (`inconclusive`, no resubmit prompt) vs. "could not be completed — a technical error occurred" (`timeout`/`schema_error`/`api_error`, with a resubmit affordance). Visually de-emphasized.
   * **Server errors (5xx)** — toast/modal acknowledges, preserves submission, offers retry. No error codes shown to the user.
   * **Rate-limit hit** — submit disabled with inline explanation and reset time.
-  * **Session expired (Phase 3, PRD 4b)** — chat input disabled with inline message; report remains visible.
+  * **Session expired (Phase 3, PRD 4b)** — chat input disabled with an inline message that says both things the user needs: the chat session has expired, and the report itself is still saved and reachable (it renders above / via its permalink). Never a spinner, a raw error, or a silent failure.
   * **Auth failure** — out of scope; PRD 1 handles.
 * **Report UI** (Priority: P0)
   * **Report-level summary at top** — overall verdict in dominant typography with per-verdict copy:
@@ -111,14 +111,15 @@ PRD 10 owns Circuit v1's full user-facing surface — the single web app handlin
     1. "How did you determine this verdict?"
     2. "Explain a finding in more detail."
     3. "Help me resolve a finding."
-    4. "Help me communicate a finding."
-  * Starters 2, 3, and 4 should prompt the user to specify which finding they want more information on after selection.
+    4. "How do I communicate about this result?"
+  * Starters 2 and 3 should prompt the user to specify which finding they want more information on after selection. Starter 4 is result-level on purpose (PRD 4b): it covers communicating the overall outcome, and the agent may ask whether the user means the whole result or a specific finding.
   * Clicking a starter populates and auto-submits the prompt. Starters collapse after the first user message.
   * Thread renders user and assistant turns visually distinct. Assistant messages stream token-by-token via SSE.
   * Input disabled while a response is streaming.
   * One-click copy on assistant responses.
   * A thumbs up/down control on each assistant chat message (Q4b-5) for the user to rate the response. Votes are logged to the `user_feedback` table referencing `chat_log.id`, and are changeable.
-  * **No idle timeout** (PRD 4/4b): the chat stays active as long as the app is open. The session-expired state appears only after a Machine restart (deploy/crash) — shown on the user's next interaction attempt, input disabled with an inline message and resubmission guidance. No advance "about to expire" warning is needed since nothing expires on a timer.
+  * **No idle timeout** (PRD 4/4b): the chat stays active as long as the app is open. The session-expired state appears only after a Machine restart (deploy/crash) — shown on the user's next interaction attempt, input disabled with an inline message (session expired; the report is still saved) and resubmission guidance. No advance "about to expire" warning is needed since nothing expires on a timer. A send into a dead session (the message `POST` returns 404 after a restart or dropped stream) must switch the thread to the session-expired state — never a spinner, retry loop, or raw error.
+  * **New submission ends the prior chat session client-side** (PRD 4b): before starting a new submission, the frontend closes the prior session's `EventSource` — that close is the server's eviction trigger; there is no separate server-side new-submission eviction path in v1.
   * One-click copy/export of the full report so users can carry it into another tool after the session ends (PRD 3). The export **excludes the context reviewer's extracted summary** (XC-9) — that content stays internal.
   * Chat is visually subordinate to the report. Mobile: single column, no horizontal scroll.
   * Prior turns persist across page refresh while the session is alive (load `chat_log` by `request_id`).
