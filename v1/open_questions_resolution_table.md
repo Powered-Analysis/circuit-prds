@@ -35,7 +35,7 @@ Also applies: **XC-12** (thinking-summary gating spike).
 
 | ID | Question | Context & Implications | Answer / Decision |
 | --- | --- | --- | --- |
-| Q4b-7 | Chat-agent **prompt + pre-launch validation work** (open build items, not pure decisions). | Collectively still open before launch: drafting/testing the system prompt across in-scope clarifications, no-findings explanations, and failed-reviewer acknowledgments (Nicky may supply example Q&A pairs); response-length guidelines (when 2–3 sentences vs. longer); grounding validation (zero fabricated findings in test sessions); multi-turn coherence (5–10 turn tests); and verifying the in-memory-first / `context_log`-fallback read path (Nicky flagged it as easy to get wrong). | This relies on a tuning/validation corpus. Defer for later. |
+| Q4b-7 | Chat-agent **prompt + pre-launch validation work** (open build items, not pure decisions). | Collectively still open before launch: drafting/testing the system prompt across in-scope clarifications, no-findings explanations, and failed-reviewer acknowledgments (Nicky may supply example Q&A pairs); response-length guidelines (when 2–3 sentences vs. longer); grounding validation (zero fabricated findings in test sessions); and multi-turn coherence (5–10 turn tests). | This relies on a tuning/validation corpus. Defer for later. |
 
 ---
 
