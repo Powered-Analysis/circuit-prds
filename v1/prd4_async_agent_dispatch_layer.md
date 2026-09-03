@@ -43,7 +43,7 @@ PRD 4 defines Circuit v1's async dispatch engine: a Python-native dispatcher tha
   * Reviewers are opaque async functions satisfying `async def review(input: ValidatedInput) -> ReviewerResult`. In v1 every implementation is a direct Anthropic API call on **Opus with `effort: high`** — all reviewers (the context reviewer and the 7 critique reviewers) run on the same model, recorded per-reviewer via `reviewer_backend` (XC-4 / Q4-4) — and the dispatcher does not care about reviewer internals.
 * **Phase 1 — Context Reviewer** (Priority: P0)
   * Send validated input to the context reviewer (PRD 4a) to confirm reviewability and perform one-time extraction (e.g., PDF parsing).
-  * On accept, the context reviewer returns extracted context (domain, analysis type, structured context) directly to the dispatcher. The dispatcher holds it in memory for the submission's lifetime and writes a backup copy to `context_log`.
+  * On accept, the context reviewer returns extracted context (domain, analysis type, structured context) directly to the dispatcher. The dispatcher holds it in memory for the submission's lifetime and writes a write-only audit copy to `context_log` (no fallback read path in v1).
   * On reject, return a structured rejection with plain-English explanation; no critique reviewers are invoked.
 * **Phase 2 — Critique Reviewer Fan-Out** (Priority: P0)
   * Fan out concurrently to all 7 critique reviewers (one per error category: Measurement, Selection Bias, Correlation vs. Causation, Small Sample Size / High Variance, Missing Data, Outliers, Data Visualization).
