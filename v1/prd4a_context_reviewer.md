@@ -117,7 +117,7 @@ Context review is invisible on the happy path — no "context review" step appea
 * **PRD 2 (Input Handling)** — receives the validated input object; performs semantic validation as the second gate after Gate 1's structural validation.
 * **PRD 4 (Async Dispatch)** — dispatcher invokes Phase 1, enforces the structured-output schema, applies retry logic, holds output in memory for Phase 2 handoff, writes to `context_log`.
 * **PRDs 5 & 6 (Critique Reviewers)** — receive the context reviewer's one-time extraction (held in memory) plus its structured fields (`analysis_domain`, `analysis_type`, `extracted_context`) as user-prompt context — not the raw attachments, not the `reasoning_summary`. The Data Visualization reviewer additionally receives the figure image bytes.
-* **PRD 4b (Chat Agent)** — sole submission context source for Phase 3; reads `context_log` (or the in-memory copy) for `analysis_domain`, `analysis_type`, `extracted_context`, `reasoning_summary`.
+* **PRD 4b (Chat Agent)** — sole submission context source for Phase 3; reads `analysis_domain`, `analysis_type`, `extracted_context`, `reasoning_summary` from the dispatcher's in-memory copy (in-memory only in v1 — there is no `context_log` fallback read path; `context_log` is a write-only record).
 * **PRD 9 (Data Logging & Privacy)** — defines `context_log` schema, write timing, retention, and the `rejection_type` enum.
 * **Anthropic API** — direct call (no Agent SDK) with native structured outputs (`output_config.format`) for schema enforcement.
 
