@@ -60,14 +60,15 @@ Circuit v1 uses account-based authentication via Supabase Auth — **email + pas
   * Deactivation is the only access control: setting `is_active = false` blocks that account on the next request, since auth status is checked on every API call — so deactivation takes effect immediately, not only at the next sign-in. Deactivation is soft (toggle the flag), never delete — preserves audit history. (Distinct from a user-initiated *data deletion*, which removes everything except the user's email — the email is retained as a deleted-user audit record; see PRD 9, Q9-1/Q9-2.)
   * Operator deactivates (or reactivates) emails individually via SQL in Supabase. No bulk import or roster sync is needed, since access is open by default.
 * **Access Denial Handling** (Priority: P0)
-  * Deactivated account: sign-in blocked, inline message, clear next step (contact support).
+  * Deactivated account: sign-in blocked, inline message, clear next step. Canonical copy: "Your access has been revoked. Please contact support@getcircuit.app."
   * Invalid credentials (email+password): plain-English error with a path to password reset.
   * Failed or cancelled Google OAuth: clear message with a path back to the sign-in screen.
   * Unverified email (email+password): prompt to check the inbox for the verification link, with a resend option.
 * **Rate Limiting Hook** (Priority: P0)
   * Auth layer exposes `user_id` to the request lifecycle so downstream rate limiting (PRD 8) can key on it. With open signup, per-user rate limiting is the primary cost guardrail, not a secondary one.
 * **Session Persistence** (Priority: P1)
-  * Authenticated sessions persist across browser refresh and routine use. On expiry, the user is redirected to login with a clear explanation. ==users should be able to log out as well
+  * Authenticated sessions persist across browser refresh and routine use. On expiry, the user is redirected to login with a clear explanation.
+  * Users can log out manually at any time (a visible sign-out control in the app UI, owned by PRD 10); logging out ends the session and returns to the sign-in screen.
 
 -----
 #### User Experience
@@ -116,4 +117,4 @@ Users arrive via a direct URL (e.g., `https://getcircuit.app/`). The sign-in scr
 ---
 #### Outstanding Questions
 
-* What support channel should the "access has been revoked" message direct users to, and what is the exact copy? ==`support@getcircuit.app`
+*None — all v1 auth questions have been resolved (see git history / `open_questions_resolution_table.md`).*
