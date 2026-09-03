@@ -47,7 +47,7 @@ PRD 9 defines the authoritative logging schema, retention policy, and disclosure
 -----
 #### Functional Requirements
 
-**submissions** (Priority: P0) — parent table, written on receipt. One row per submission attempt, validated or not. Rejected submissions get a row with `submission_validated = False` and no child rows.
+**submissions** (Priority: P0) — parent table, written on receipt. One row per submission attempt, validated or not. Rejected submissions get a row with `submission_validated = False` and no child rows — except `submission_attachments`, which records a metadata row for every uploaded file regardless of outcome (with no Storage upload for a rejected submission; see that table).
 
 | Column                 | Type             | Description                                                                                                      |
 | ---------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -189,7 +189,7 @@ Decoding config (`model`, `effort`, `thinking_display`, `max_tokens`, `output_sc
 | `created_at` | timestamp | When the feedback was first left. |
 | `updated_at` | timestamp | When the vote was last changed. |
 
-Uniqueness: `(request_id, target_type, reviewer_category, finding_index)` for findings and `(chat_log_id)` for chat messages, so a re-vote is an upsert rather than a new row.
+Uniqueness: `(request_id, target_type, reviewer_category, finding_index)` for findings and `(chat_log_id)` for chat messages, so a re-vote is an upsert rather than a new row. A user can also **clear** a vote (untoggle an accidental thumb): clearing deletes the row — an un-voted target is the absence of a row, so no "none" value is ever stored and the `vote` enum stays `up | down`.
 
 **user_profiles — privacy fields** (Priority: P0) — PRD 9 owns these columns; PRD 1 creates the table. Both are written via `SUPABASE_SECRET_KEY`. v2 upgrade (mandatory ack → genuine opt-in) requires no schema migration — only application logic changes. (There is no `retain_attachments` column in v1: the per-attachment opt-out and its background-deletion sweep were retired — see Q9-9. Attachments follow the standard retention policy; full data deletion is the only user-facing removal path.)
 

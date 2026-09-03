@@ -37,7 +37,7 @@ PRD 1: Authentication & Access Control
 
 PRD 2: Input Handling & Validation
 
-* Defines the three accepted input types: analysis text (paste), analysis report (.pdf, .md, .docx, and other document formats), and figures (PNG/JPG and other image formats).
+* Defines the three accepted input types: analysis text (paste), analysis report (.pdf, .docx, .rtf, .txt, and plain-text markup like .md), and figures (PNG/JPEG/GIF/WebP natively; HEIC/HEIF, SVG, TIFF, and BMP accepted in beta via server-side conversion). Formats outside these lists are rejected at Gate 1 with an honest "convert to …" message.
 * Explicit exclusions: raw data files, arbitrary unstructured prompts, code execution.
 * Specifies input size limits (by type/character count/file size) — lower priority.
 * Describes all error and validation feedback for users, and UX for rejected inputs.

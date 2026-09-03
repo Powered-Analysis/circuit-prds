@@ -57,12 +57,12 @@ This PRD defines Circuit's rate limiting system and request lifecycle for critiq
 * **Request Lifecycle** (Priority: P0)
   * Each critique attempt is an atomic transaction: check → increment or block → write to `critique_log`. Transaction failure midway must leave counter and log row consistent.
 * **Reset Logic** (Priority: P0)
-  * Scheduled backend job runs at 00:00 UTC, resetting all `daily_used` to 0 and updating `last_reset`.
-  * If the reset job fails, Ops alert is manual via dashboard inspection (no v1 alerting system).
+  * The daily reset is **lazy and per-user**, folded into the same atomic check-and-increment statement: when a user's `last_reset` predates the current UTC date, their effective `daily_used` is treated as 0 and the row is reset atomically with that request's own increment (or with a read-only status check). No scheduled job is required for correctness — no user is ever over-blocked past midnight UTC, and the remaining-count display reflects the reset immediately.
+  * Stale `daily_used` values sitting in rows for users who haven't returned since a UTC boundary are a tidiness artifact, not an error. The operator runbook documents a manual bulk-reset SQL statement for clearing them; a scheduled tidiness job may be added later but is not v1 scope.
 * **Operator Controls** (Priority: P0 backend)
   * SQL update is the only mechanism for changing `daily_limit` in v1 — no bulk-override UI. Future UI may provide bulk cap adjustments.
 * **Documentation** (Priority: P1)
-  * Operator runbook on monitoring, editing, and resetting `rate_limits` (cadence + manual fallback for failed reset job).
+  * Operator runbook on monitoring, editing, and resetting `rate_limits` (usage queries, cap overrides, mid-day resets, and the manual bulk tidiness reset for stale counters).
 
 -----
 #### User Experience
@@ -81,15 +81,14 @@ First-time copy in the onboarding or submission interface (PRD 10) mentions the 
 * **Submission at the boundary of UTC midnight** — clock skew between request arrival and reset job firing must not produce off-by-one errors. Atomic check-and-increment guards against this.
 * **Operator override mid-day** — new `daily_limit` applies immediately; user reload or next submit reflects the new cap.
 * **Multi-tab concurrent submit at the limit** — only the first transaction wins; subsequent tabs see the rate-limit error.
-* **Reset job failure** — operator detects via dashboard; runs manual SQL reset using the documented fallback in the runbook.
+* **Stale counters** — a user who hasn't submitted since a UTC boundary keeps a stale `daily_used` value until their next request lazily resets it; the runbook's manual bulk-reset SQL clears these for tidiness. Never a correctness issue.
 
 -----
 #### Technical Considerations
 
-* `rate_limits` is a small table — single write per critique attempt; single batched reset per day. Well within Supabase free tier even at hundreds of users.
-* Atomic check-and-increment is essential — implement via a single transactional SQL statement (e.g., `UPDATE ... WHERE daily_used < daily_limit RETURNING ...`) so concurrent submissions can't both pass the check.
-* Scheduled reset can run via Python cron, Supabase scheduled function, or Fly.io cron — whichever fits the existing scheduler footprint. Failed runs must be surfaced (manual dashboard check in v1).
-* Clock skew at UTC midnight is the main correctness risk; rely on transaction atomicity rather than wall-clock checks.
+* `rate_limits` is a small table — single write per critique attempt. Well within Supabase free tier even at hundreds of users.
+* Atomic check-and-increment is essential — implement via a single transactional SQL statement (e.g., `UPDATE ... WHERE daily_used < daily_limit RETURNING ...`) so concurrent submissions can't both pass the check. The lazy per-user reset lives inside this same statement, so the midnight-boundary race is resolved by the same atomicity.
+* Clock skew at UTC midnight is the main correctness risk; rely on transaction atomicity (with database sessions pinned to UTC so `CURRENT_DATE` resolves on the UTC calendar) rather than wall-clock checks.
 * No historical rate-limit-event table needed in v1 — `critique_log` with `status = rate_limited` is sufficient for auditing.
 
 -----
