@@ -390,8 +390,8 @@ See PRD 9 for the complete retention policy, consent model, disclosure requireme
 Supabase Storage is used for figure uploads (images) and report uploads (documents) in v1.
 
 * Each uploaded file is tracked in the submission_attachments table (see Database section). The storage_url column links the DB row to the Storage file. This ensures every Storage file has a corresponding DB record, preventing orphaned files.
-* Accepted figure formats: .jpg, .jpeg, .png, .gif, .bmp, .tiff, .tif, .webp, .avif, .heic, .heif, .ico, .cur, .dib, .svg
-* Accepted report formats: .docx, .doc, .pdf, .md, .markdown, .txt, .rtf, and others per PRD 2.
+* Accepted figure formats (per PRD 2): .png, .jpg/.jpeg, .gif, .webp (sent to the reviewer API's vision endpoint natively), plus .heic/.heif, .svg, .tiff/.tif, and .bmp (accepted in beta; transcoded server-side to a native format before the multimodal call). Other image formats (.avif, .ico, .cur, .dib) are rejected at Gate 1.
+* Accepted report formats (per PRD 2): .pdf (sent natively), .docx (text extracted server-side), .rtf (decoded server-side), .txt/.text, and markdown/lightweight markup that arrives as plain text (.md, .mdx, .markdown, .rst, .adoc, .asciidoc, .textile, .wiki). Legacy binary .doc and all other document formats (.odt, .pages, .wpd, .xps, .djvu, .tex, and the long tail) are rejected at Gate 1 with an honest "convert to PDF or .docx" message.
 * File size limits per PRD 2: max 5 attachments per submission, 10 MB per file (Q2-1 / Q2-2); analysis-text limit 50,000 characters.
 
 Attachment retention behavior: v1 has no per-attachment opt-out (Q9-9). Uploaded files are stored in Supabase Storage, processed during context review and critique, and retained under the standard 12-month policy, then deleted from Storage at that scrub. A user who does not want their files stored requests full data deletion (Q9-1/Q9-2), which removes the Storage files (and all linked DB rows) ahead of the retention window. There is no background per-submission deletion sweep.

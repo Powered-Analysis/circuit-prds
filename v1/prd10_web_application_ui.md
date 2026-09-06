@@ -169,7 +169,7 @@ User completes authentication (PRD 1), lands on the submission interface. First-
 * Composite components to own in one place: `SubmissionInterface`, `LoadingState`, `ReportSummary`, `FindingCard`, `WalkAwayCard`, `UnavailableCategoryNotice`, `ChatThread`, `ChatInput`. These wrap underlying primitives.
 * SSE consumer for both reviewer-completion events (PRD 4) and chat agent streaming (PRD 4b), per the **SSE Event Contract** in the Technical Architecture Spec (XC-6): Stream A (the `POST /api/submissions` response, read via `fetch()` + `ReadableStream`) drives the progress bar via `progress` events and renders the report on the terminal `report` event; Stream B (a persistent `EventSource` on `GET /api/sessions/{session_id}/stream`) drives chat via `delta` / `message_complete`. The frontend ignores unknown event names (forward-compat).
 * State management: lightweight. Most state is server-side. Frontend manages draft, loading-state progress, current report (loaded via backend from `critique_log`/`reviewer_log`/`context_log`), and chat session.
-* File upload: direct-to-Supabase-Storage via signed URLs from the backend (no backend proxying file bytes). Backend writes `submission_attachments` on upload completion per PRD 9.
+* File upload: the browser sends file bytes to the backend, which uploads them server-side to Supabase Storage from the Fly container (no browser-facing signed upload URL is issued). Backend writes `submission_attachments` on upload completion per PRD 9.
 * Auth: consume Supabase Auth session (PRD 1). All backend API calls carry the auth token.
 * No PRD 10 persistence beyond what other PRDs own. Typed-but-not-submitted draft state lives only in the browser; refresh loses it. v1 accepts this.
 * Mobile-responsive across all surfaces. WCAG 2.1 AA: color contrast, keyboard nav, screen-reader labels. Browser support: last 2 versions of Chrome/Safari/Firefox/Edge, Mobile Safari, Chrome Android.
@@ -190,7 +190,7 @@ User completes authentication (PRD 1), lands on the submission interface. First-
 * **PRD 7 (Evaluation Framework)** — no direct v1 surface; the brand reliability summary may be referenced from the submission interface as a small link (cross-PRD with marketing).
 * **PRD 8 (Rate Limiting)** — renders rate-limit indicator and the over-limit inline error.
 * **PRD 9 (Data Logging & Privacy)** — renders the disclosure (first-session modal + compact persistent notice) and the "delete my data" settings control (Q9-2). No `retain_attachments` toggle in v1 (Q9-9). Disclosure content owned by PRD 9.
-* **Supabase Storage** — direct uploads via signed URLs.
+* **Supabase Storage** — the backend uploads attachment bytes server-side from the Fly container (no browser-facing signed upload URLs).
 * **Supabase Auth** — session source.
 * **Anthropic API** — indirect; PRD 10 doesn't call it directly, only renders streamed responses.
 
