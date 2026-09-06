@@ -47,7 +47,7 @@ erDiagram
         uuid user_id PK,FK "FK to auth.users"
         int daily_limit "default 10"
         int daily_used "default 0; atomic check-and-increment"
-        date last_reset "UTC midnight reset job"
+        date last_reset "lazy per-user reset on first request past UTC midnight"
     }
 
     submissions {
