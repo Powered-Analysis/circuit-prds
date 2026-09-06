@@ -113,7 +113,7 @@ PRD 7: Evaluation Framework & Ground Truth Corpus
 * Specifies both internal (developer) and end-user reporting formats for evaluation results.
 * Evaluation harness runs as SQL queries against `reviewer_log`, enabled by PRD 4's per-reviewer persistence model.
 * Uses **PromptLayer** as the offline eval tooling layer — reviewer-prompt versioning, ground-truth corpus as a versioned dataset, eval-run tracing, and scoring/diff dashboards — sitting around (not replacing) the SQL scoring, and dev/CI-only (never in the production request path).
-* Dependency Note: Corpus development to start concurrently with engine PRDs, not after them, to avoid lengthy critical path delays. This is one of the biggest risks to the whole project and should be considered at all stages of backend development.
+* Dependency Note: PRD 7 is a v1-roadmap deliverable outside the public-beta milestone. The beta ships with a manual smoke-test pass over a small example-case set in its place; corpus development is the first post-beta priority, since reviewer prompts have no objective quality signal until it exists.
 
 ---
 
@@ -164,8 +164,8 @@ PRD 10: Web Application & User Experience
 3. Context Reviewer Before Critique Reviewers: PRD 4a (Context Reviewer) must be specified before PRDs 5 and 6 can be integration-tested, since it gates whether critique reviewers are invoked at all. However, PRD 5/6 prompt engineering can begin in parallel with PRD 4a.
 4. Chat Agent Parallel Development: PRD 4b (Chat Agent) can be developed in parallel with PRDs 5 and 6, since it consumes reviewer output, not reviewer internals. Integration testing requires realistic reviewer_log and critique_log data from at least one functioning reviewer.
 5. Taxonomy as Blocker: PRD 3 is a hard prerequisite for PRDs 5 and 6; reviewer outputs are not designable until severity taxonomy is final.
-6. Evaluation Parallelization: PRD 7 (Evaluation Framework) initiates in parallel with Tier 3 engine PRDs; delayed start risks months of lost feedback/evaluation.
-7. User Experience Parallelization: PRD 10 (Web App & UX) can proceed in parallel with PRD 7, as these operate on separate deliverable axes.
+6. Evaluation Timing: PRD 7 (Evaluation Framework) is deferred past the public beta; the beta relies on a manual smoke-test pass over a small example-case set, and PRD 7 is the first post-beta priority.
+7. User Experience: PRD 10 (Web App & UX) proceeds independently of PRD 7's timing; the two operate on separate deliverable axes.
 
 ---
 
