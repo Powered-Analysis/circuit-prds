@@ -163,16 +163,23 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why"); replaces show_full_output's log dump of all messages (secrets risk)
+          # Pins the Agent tool to the foreground. In -p mode subagents default
+          # to background, and a run that stops to "wait for the result" ends
+          # with nothing done. Monitor is denied for the same reason: nothing
+          # in a one-shot run may wait on an event. See circuit's docs/team/ops.md.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
           prompt: |
             Read `.github/prd-propagation-prompt.md` for your task instructions.
             Read `.github/prd-propagation-context.md` for the run-specific context (changed files, diff, and analyzed-sha).
             Then follow the instructions.
-          claude_args: "--model claude-opus-4-8 --effort high --allowedTools 'Edit,Write,Read,Bash(git *),Bash(gh *)'"
+          claude_args: "--model claude-opus-4-8 --effort high --allowedTools 'Edit,Write,Read,Bash(git *),Bash(gh *)' --disallowedTools Monitor"
 
       # Detects a green-but-empty propagation run (agent exited 0 but opened no
-      # prd-propagation PR) and alerts Slack. Why is in the run's Step Summary
-      # (display_report). Gated on the agent step succeeding, not always().
+      # prd-propagation PR), alerts Slack, and fails the run so it shows red.
+      # Why is in the run's Step Summary (display_report). Gated on the agent
+      # step succeeding, not always().
       - name: Verify agent output
+        id: verify
         if: steps.propagate.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -182,8 +189,10 @@ jobs:
           AGENT_RAN: "true"
         run: scripts/team/verify-agent-output.sh
 
+      # A no-op already posted its own, more specific alert from the verify
+      # step, so don't post a second generic one for that failure.
       - name: Alert on failure
-        if: failure()
+        if: failure() && steps.verify.outcome != 'failure'
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}

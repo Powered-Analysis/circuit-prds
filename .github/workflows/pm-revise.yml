@@ -106,6 +106,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
+          # Pins the Agent tool to the foreground. In -p mode subagents default
+          # to background, and a run that stops to "wait for the result" ends
+          # with nothing done. See circuit's docs/team/ops.md.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
           claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to Nicky's review on
@@ -121,10 +125,12 @@ jobs:
             directory.
 
       # Detects a green-but-empty revision (agent exited 0 but pushed nothing
-      # and posted no reply) and alerts Slack. Why is in the run's Step Summary
-      # (display_report). Gated on the agent step succeeding, not always(): a
-      # crash is left to the failure alert below.
+      # and posted no reply), alerts Slack, and fails the run so it shows red.
+      # Why is in the run's Step Summary (display_report). Gated on the agent
+      # step succeeding, not always(): a crash is left to the failure alert
+      # below.
       - name: Verify agent output
+        id: verify
         if: steps.revise.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,8 +143,10 @@ jobs:
           AGENT_RAN: "true"
         run: scripts/team/verify-agent-output.sh
 
+      # A no-op already posted its own, more specific alert from the verify
+      # step, so don't post a second generic one for that failure.
       - name: Alert on failure
-        if: failure()
+        if: failure() && steps.verify.outcome != 'failure'
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
@@ -196,6 +204,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
+          # Pins the Agent tool to the foreground. In -p mode subagents default
+          # to background, and a run that stops to "wait for the result" ends
+          # with nothing done. See circuit's docs/team/ops.md.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
           claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to a standalone GitHub
@@ -216,10 +228,12 @@ jobs:
             directory.
 
       # Detects a green-but-empty triage (agent exited 0 but left no comment
-      # and opened no PR) and alerts Slack. Why is in the run's Step Summary
-      # (display_report). Gated on the agent step succeeding, not always(): a
-      # crash is left to the failure alert below.
+      # and opened no PR), alerts Slack, and fails the run so it shows red.
+      # Why is in the run's Step Summary (display_report). Gated on the agent
+      # step succeeding, not always(): a crash is left to the failure alert
+      # below.
       - name: Verify agent output
+        id: verify
         if: steps.triage_run.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,8 +245,10 @@ jobs:
           AGENT_RAN: "true"
         run: scripts/team/verify-agent-output.sh
 
+      # A no-op already posted its own, more specific alert from the verify
+      # step, so don't post a second generic one for that failure.
       - name: Alert on failure
-        if: failure()
+        if: failure() && steps.verify.outcome != 'failure'
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}

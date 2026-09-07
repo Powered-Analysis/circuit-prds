@@ -11,10 +11,13 @@
 # because circuit-prds's agents differ.
 #
 # Runs after a *successful* agent step and, per MODE, decides whether the
-# expected output materialized. On a no-op it raises a Slack alert; a
-# productive run is silent (its output is visible in the run itself). Unlike
-# circuit's eng-cycle, no circuit-prds agent claims an issue, so there is no
-# in-progress label to un-strand - detection + alert is the whole job.
+# expected output materialized. On a no-op it raises a Slack alert and EXITS
+# NON-ZERO so the run shows red - a green run that produced nothing is a
+# failure disguised as a success (circuit's operating-agreement.md
+# § Escalation). A productive run is silent (its output is visible in the run
+# itself). Unlike circuit's eng-cycle, no circuit-prds agent claims an issue,
+# so there is no in-progress label to un-strand - detect, alert, fail is the
+# whole job.
 #
 # The agent's own reasoning is NOT reconstructed here: the agent steps set
 # `display_report: true`, so the agent's report lands in the run's GitHub Step
@@ -129,8 +132,9 @@ context=""
 [ -n "$LABEL" ] && context=" · $LABEL"
 
 if [ "$NOOP" = "true" ]; then
-  alert ":warning: *$WF* ran green but produced no output$context — $DETAIL. Why: see the run's Step Summary → $RUN_URL"
-  echo "verify-agent-output.sh: NO-OP detected for $WF$context — $DETAIL"
+  alert ":warning: *$WF* produced no output$context — $DETAIL. Why: see the run's Step Summary → $RUN_URL"
+  echo "verify-agent-output.sh: NO-OP detected for $WF$context — $DETAIL — failing the run" >&2
+  exit 1
 else
   echo "verify-agent-output.sh: OK - $WF$context ($DETAIL)"
 fi
