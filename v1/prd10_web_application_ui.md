@@ -87,7 +87,7 @@ PRD 10 owns Circuit v1's full user-facing surface — the single web app handlin
   * **Auth failure** — out of scope; PRD 1 handles.
 * **Report UI** (Priority: P0)
   * **Report-level summary at top** — overall verdict in dominant typography with per-verdict copy:
-    * Usable: "Proceed — review caveats below."
+    * Good to Go: "Proceed — review caveats below."
     * Needs Revision: "[N] findings require attention before use."
     * Walk Away: "Structural flaw — do not act on this analysis."
   * Finding count by severity (e.g., "1 Critical, 2 Standard"). Highest severity visible in the verdict treatment. Submission timestamp + optional `analysis_domain`/`analysis_type` tags from `context_log`.
@@ -96,7 +96,7 @@ PRD 10 owns Circuit v1's full user-facing surface — the single web app handlin
   * **Each finding is a card** containing: error category badge, severity label (color + icon + text for accessibility), a short remediation-outlook note (plain-language read on how hard the fix is — replaces the old Friction label, PRD 3), evidence quote (block-quoted or monospace), plain-English explanation, next-step guidance (detailed remediation prompts are generated via the chat agent, PRD 4b), and a thumbs up/down control (Q3-2) for the user to signal whether the finding is helpful/correct. Votes are logged to the `user_feedback` table and are changeable. Because findings have no stable unique ID (they live in the variable-length `reviewer_log.findings` array), finding feedback references the `request_id`, the reviewer `category`, and the `finding_index`.
   * **Walk Away treatment** — Walk Away is a report-level verdict, not a finding card. The summary gets distinct visual treatment conveying gravity without alarmism. There is no pre-generated stakeholder statement and no special Walk-Away affordance — communicating the result is handled by the always-available chat starter "How do I communicate about this result?" (PRD 4b).
   * **"What did Circuit check?"** — an expandable section present on every report that has at least one passing category, listing each category that passed with a short explanation of why it passed (PRD 3's no-finding outcome state), sourced from the reviewer reasoning summaries.
-  * **Zero-finding report** — verdict = Usable; body reads "We didn't find any major problems in this analysis. That's not a guarantee it's perfect, but nothing we check for stood out." (canonical copy per PRD 3), with the "What did Circuit check?" section carrying all seven categories' explanations.
+  * **Zero-finding report** — verdict = Good to Go; body reads "We didn't find any major problems in this analysis. That's not a guarantee it's perfect, but nothing we check for stood out." (canonical copy per PRD 3), with the "What did Circuit check?" section carrying all seven categories' explanations.
   * **Per-category outcome states (PRD 3)** — categories that did not produce findings are surfaced explicitly, never silently omitted, at the bottom of the report and visually de-emphasized. The copy distinguishes the three states by name and by what the user should do:
     * **Insufficient information** (`reviewer_log.status = inconclusive`) — "[Category] could not be evaluated — not enough information," with a pointer to what the underlying data would settle. No resubmit prompt (resubmitting the same input won't change it).
     * **Technical failure** (`timeout` / `schema_error` / `api_error`) — "[Category] review could not be completed — a technical error occurred," with a resubmit affordance.
