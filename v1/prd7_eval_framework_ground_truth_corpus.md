@@ -133,7 +133,7 @@ Annotator UX: source-controlled corpus repo; editing a case is a git operation.
 ---
 #### Outstanding Questions
 
-* **Second annotator (v1-blocking)** — Nicky is one of two required domain-literate methodologists; the second is TBD and must be confirmed before Phase 0 can complete.
+* **Second annotator** — Nicky is one of two required domain-literate methodologists; the second is TBD and must be confirmed before Phase 0 can complete. Since PRD 7 is deferred past the public beta, this is the first post-beta staffing question, not a launch blocker.
 * **Per-reviewer target metrics** — proposed >75% recall prose-native, >60% recall computation-native (text-limited), 0% context-reviewer false reject, >70% aggregate recall. These are first cuts; set final targets after a pilot run reveals what's achievable.
 * **AI tool selection for corpus seeding** — which AI tools' outputs (ChatGPT, Claude, AI-native analytics tools) should be used when constructing corpus `analysis_input` fields? Should be informed by a user survey or LinkedIn outreach before Phase 2 case construction.
 * **CI integration cadence** — weekly post-launch is the proposal.
