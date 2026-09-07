@@ -14,7 +14,8 @@ concurrency:
 
 permissions:
   contents: read        # checkout the PR branch
-  pull-requests: read   # gh pr view in "Resolve PR state"
+  issues: read          # triage snapshot + verify read issue comments
+  pull-requests: read   # gh pr view in "Resolve PR state"; verify checks PR state
 
 jobs:
   revise:
@@ -79,7 +80,20 @@ jobs:
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
         run: echo "circuit-main/" >> .git/info/exclude
 
+      # Snapshot the PR before the agent runs so verify can tell a real
+      # revision (new commits or a posted reply) from a green no-op.
+      - name: Snapshot PR before revision
+        id: before
+        if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_JSON=$(gh pr view "${{ steps.pr.outputs.number }}" --repo "${{ github.repository }}" --json headRefOid,comments,reviews)
+          echo "head_sha=$(echo "$PR_JSON" | jq -r .headRefOid)" >> "$GITHUB_OUTPUT"
+          echo "activity=$(echo "$PR_JSON" | jq -r '(.comments|length) + (.reviews|length)')" >> "$GITHUB_OUTPUT"
+
       - name: Run PM (revision pass)
+        id: revise
         if: steps.pr.outputs.state == 'OPEN' && startsWith(steps.pr.outputs.head_ref, 'pm/')
         uses: anthropics/claude-code-action@v1
         env:
@@ -91,6 +105,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why")
           claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to Nicky's review on
@@ -104,6 +119,23 @@ jobs:
             (PM_GROOMING_TOKEN is in your env for gh calls against
             Powered-Analysis/circuit). Never commit the circuit-main/
             directory.
+
+      # Detects a green-but-empty revision (agent exited 0 but pushed nothing
+      # and posted no reply) and alerts Slack. Why is in the run's Step Summary
+      # (display_report). Gated on the agent step succeeding, not always(): a
+      # crash is left to the failure alert below.
+      - name: Verify agent output
+        if: steps.revise.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: revise
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA_BEFORE: ${{ steps.before.outputs.head_sha }}
+          ACTIVITY_BEFORE: ${{ steps.before.outputs.activity }}
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
 
       - name: Alert on failure
         if: failure()
@@ -146,13 +178,24 @@ jobs:
       - name: Exclude circuit-main from the working tree
         run: echo "circuit-main/" >> .git/info/exclude
 
+      # Snapshot the issue's comment count before the agent runs so verify can
+      # tell a real response from a green no-op.
+      - name: Snapshot issue before triage
+        id: before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "activity=$(gh issue view "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --json comments --jq '.comments|length')" >> "$GITHUB_OUTPUT"
+
       - name: Run PM (issue response)
+        id: triage_run
         uses: anthropics/claude-code-action@v1
         env:
           PM_GROOMING_TOKEN: ${{ secrets.PM_GROOMING_TOKEN }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why")
           claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to a standalone GitHub
@@ -171,6 +214,22 @@ jobs:
             comment on this issue summarizing what you did, or explaining
             why no action was taken. Never commit the circuit-main/
             directory.
+
+      # Detects a green-but-empty triage (agent exited 0 but left no comment
+      # and opened no PR) and alerts Slack. Why is in the run's Step Summary
+      # (display_report). Gated on the agent step succeeding, not always(): a
+      # crash is left to the failure alert below.
+      - name: Verify agent output
+        if: steps.triage_run.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: triage
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACTIVITY_BEFORE: ${{ steps.before.outputs.activity }}
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
 
       - name: Alert on failure
         if: failure()

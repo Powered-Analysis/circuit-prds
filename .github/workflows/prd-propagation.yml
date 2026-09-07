@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read # verify checks for the prd-propagation PR this run should have opened
 
     steps:
       - name: Checkout (full history + tags)
@@ -155,14 +156,35 @@ jobs:
           } > .github/prd-propagation-context.md
 
       - name: Run Claude — propagate, resolve questions, update trackers
+        id: propagate
         if: steps.gate.outputs.should_run == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
+          display_report: true # agent's own report -> run Step Summary (the "why"); replaces show_full_output's log dump of all messages (secrets risk)
           prompt: |
             Read `.github/prd-propagation-prompt.md` for your task instructions.
             Read `.github/prd-propagation-context.md` for the run-specific context (changed files, diff, and analyzed-sha).
             Then follow the instructions.
           claude_args: "--model claude-opus-4-8 --effort high --allowedTools 'Edit,Write,Read,Bash(git *),Bash(gh *)'"
-          show_full_output: "true"
+
+      # Detects a green-but-empty propagation run (agent exited 0 but opened no
+      # prd-propagation PR) and alerts Slack. Why is in the run's Step Summary
+      # (display_report). Gated on the agent step succeeding, not always().
+      - name: Verify agent output
+        if: steps.propagate.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+          MODE: propagation
+          AGENT_RAN: "true"
+        run: scripts/team/verify-agent-output.sh
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
+        run: scripts/team/slack-post.sh "prd-propagation failed — see ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
