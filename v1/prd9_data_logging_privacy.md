@@ -2,7 +2,7 @@
 
 #### tl;dr
 
-PRD 9 defines the authoritative logging schema, retention policy, and disclosure requirements for Circuit v1. It owns the canonical table definitions (`submissions`, `submission_text`, `critique_log`, `context_log`, `reviewer_log`, `chat_log`, `submission_attachments`, `user_feedback`, `prompts`) plus the privacy-relevant fields on `user_profiles` (created by PRD 1). The schema separates *things given to us* from *things we create*: `submissions` is the parent (submission metadata), with the raw pasted text on `submission_text` and uploaded files on `submission_attachments`; the rest are children that reference it via foreign key. `critique_log` holds report-level data only (verdict, counts, metadata) — the user-facing report is assembled from the seven `reviewer_log` rows and persisted as a pre-rendered HTML page in Supabase Storage (XC-1 / XC-10), not stored as a `final_report` blob. `context_log` is dedicated to the context reviewer (different schema from reviewer_log). `reviewer_log` is shared across the 7 critique reviewers in long (not wide) form — composite key of submission UUID + reviewer category. v1 uses mandatory text logging with in-product disclosure; there is no per-attachment opt-out — attachments are stored under the standard retention policy, and a user who does not want their data stored requests full account/data deletion (Q9-1/Q9-2). The architecture anticipates a shift to opt-in consent for v2 as Circuit's user base grows.
+PRD 9 defines the authoritative logging schema, retention policy, and disclosure requirements for Circuit v1. It owns the canonical table definitions (`submissions`, `submission_text`, `critique_log`, `context_log`, `reviewer_log`, `chat_log`, `submission_attachments`, `user_feedback`, `prompts`) plus the privacy-relevant fields on `user_profiles` (created by PRD 1). The schema separates *things given to us* from *things we create*: `submissions` is the parent (submission metadata), with the raw pasted text on `submission_text` and uploaded files on `submission_attachments`; the rest are children that reference it via foreign key. `critique_log` holds report-level data only (verdict, counts, metadata) — the user-facing report is assembled from the seven `reviewer_log` rows and persisted as a pre-rendered HTML page in Supabase Storage (XC-1 / XC-10), not stored as a `final_report` blob. `context_log` is dedicated to the context reviewer (different schema from reviewer_log). `reviewer_log` is shared across the 7 critique reviewers in long (not wide) form — composite key of submission UUID + reviewer category. v1 uses mandatory text logging with in-product disclosure; there is no per-attachment opt-out — attachments are stored under the standard 90-day retention policy, and a user who does not want their data stored requests full account/data deletion (Q9-1/Q9-2). The architecture anticipates a shift to opt-in consent for v2 as Circuit's user base grows.
 
 ------
 #### Goals
@@ -19,7 +19,7 @@ PRD 9 defines the authoritative logging schema, retention policy, and disclosure
 * Understand exactly what Circuit stores before submitting — disclosure is brief, plain-language, and visible (not buried in a TOS).
 * Trust that submissions are used only for review delivery, quality improvement, and evaluation — never shared externally or used to train models.
 * Understand retention windows and what happens to data afterward.
-* Have the option to keep uploaded files out of persistent storage (deleted after the review session ends).
+* Be able to delete all submitted data at any time from account settings, ahead of the standard retention window.
 
 ##### Non-Goals
 
@@ -36,7 +36,7 @@ PRD 9 defines the authoritative logging schema, retention policy, and disclosure
 * As a user, I want a clear statement about what Circuit logs before I submit, so I can make an informed decision about what I paste or upload.
 * As a user, I want confidence that proprietary business data in my submission isn't shared with other users, used for AI training, or accessible outside the Circuit team.
 * As a user, I want to know how long my data is retained and what happens at that point.
-* As a user, I want the option to prevent Circuit from retaining my uploaded files after the review session ends, so I can submit sensitive documents without long-term storage worries.
+* As a user, I want to delete all of my data at any time from account settings, so I can submit sensitive documents knowing removal is always in my control.
 
 **Circuit developer / evaluator**
 
@@ -68,7 +68,7 @@ The raw pasted/typed text is **not** stored on `submissions` — it lives on its
 | Column | Type | Description |
 | --- | --- | --- |
 | `request_id` | FK to submissions, PK | Foreign key + primary key (1:1 with parent submission). |
-| `input_text` | text | Raw pasted/typed text. Nulled at the 12-month retention scrub or on full data deletion. |
+| `input_text` | text | Raw pasted/typed text. Nulled at the 90-day retention scrub or on full data deletion. |
 
 **critique_log** (Priority: P0) — child, 1:1 with submissions that produce a report. Created at fan-out with `status = in_progress`; populated by aggregator on completion. Not created if Gate 1 fails or the context reviewer rejects. Holds **report-level data only** — there is no `final_report` JSONB blob (XC-1): the user-facing report is assembled from the seven `reviewer_log` rows plus these report-level fields, and the durable, recoverable copy is a pre-rendered HTML page in Supabase Storage addressable via the hashed `request_id` (XC-10).
 
@@ -90,7 +90,7 @@ The raw pasted/typed text is **not** stored on `submissions` — it lives on its
 | `id` | UUID, PK | Unique row identifier. |
 | `request_id` | FK to submissions | Parent submission. |
 | `attachment_type` | enum | `report` \| `figure`. |
-| `storage_url` | text | Supabase Storage path. Nullable post-scrub (12-month retention scrub or full data deletion). |
+| `storage_url` | text | Supabase Storage path. Nullable post-scrub (90-day retention scrub or full data deletion). |
 | `original_filename` | text | User-facing filename as uploaded. |
 | `mime_type` | text | File MIME type (e.g., `image/png`, `application/pdf`). |
 | `size_bytes` | int | File size in bytes. |
@@ -201,20 +201,68 @@ Uniqueness: `(request_id, target_type, reviewer_category, finding_index)` for fi
   * `submissions` on receipt → `submission_text` on receipt (if pasted text present) → `submission_attachments` at upload → Gate 1 validation → context reviewer → `context_log` on completion → if approved, `critique_log` created at fan-out → `reviewer_log` rows as each reviewer returns → `critique_log` report-level fields updated + report HTML written to Storage by aggregator → `chat_log` per turn → `user_feedback` on a thumbs up/down (upsert). The `prompts` registry is upserted whenever a reviewer runs a not-yet-seen `prompt_hash` (keyed on the content hash; a repeat prompt is a no-op).
 * **Consent & Disclosure Model** (Priority: P0)
   * **Mandatory text logging in v1.** All submission content, reviewer output, and chat turns are logged. Users cannot opt out of text-based logging.
-  * **No per-attachment opt-out (Q9-9).** Attachments upload and process normally and are stored under the standard 12-month retention policy. v1 offers no granular attachment-only deletion and runs no background deletion sweep. A user who does not want their data stored requests full account/data deletion (Q9-1/Q9-2), which removes `submissions` + all linked child rows + Storage files.
-  * **Disclosure copy must cover:** what's logged, why, who has access (Circuit team only), what's NOT done (no external sharing, no AI training), that content is sent to Anthropic's API, retention period, and the full data-deletion option (Q9-1/Q9-2).
+  * **No per-attachment opt-out (Q9-9).** Attachments upload and process normally and are stored under the standard 90-day retention policy. v1 offers no granular attachment-only deletion and runs no background deletion sweep. A user who does not want their data stored requests full account/data deletion (Q9-1/Q9-2), which removes `submissions` + all linked child rows + Storage files.
+  * **Canonical disclosure copy (ratified by Nicky, 2026-09-07).** The copy below is the canonical statement of Circuit's data policies — where any other statement in this PRD or another document conflicts with it, this copy wins. Two renderings (PRD 10 owns placement and form): a **first-time modal** carrying the full copy, and a **compact subsequent notice**.
+
+    **First-time modal (full copy):**
+
+    > Read this carefully before submitting private and/or sensitive data.
+    >
+    > **How Circuit Uses Your Data**
+    >
+    > When you submit a data analysis, both Circuit and a third-party AI provider (Anthropic) process your data. Circuit and Anthropic have independent policies for data retention and data use. By submitting your data to Circuit, you are agreeing to both parties' data retention and use policies. Avoid submitting information you are not permitted to share with third-party service providers.
+    >
+    > **Circuit Policies — Data Retention**
+    >
+    > Circuit stores your data, the written feedback Circuit generates about it (including any passages of your analysis that the feedback quotes), and any follow-up chat messages for up to 90 days, after which this data is permanently deleted.
+    >
+    > Your completed Circuit evaluation report is kept for as long as you keep your account, so you can return to it later using its saved link. It is deleted when you delete your data or your account.
+    >
+    > Circuit also retains, indefinitely, a limited set of non-identifying summary information about each review, such as the overall verdict, the number and severity of findings, and technical usage metrics (timing, volume). This information cannot be traced back to you or to the content of your analysis, and we use it to improve the quality of Circuit's reviews over time.
+    >
+    > You can delete all of your data at any time from your account settings, and deleting your account deletes your data as well. Either action permanently removes your submissions, the feedback generated about them, your reports, and your chat history, ahead of the retention periods above. We keep only a minimal record of your email address to note that the account was closed.
+    >
+    > **Circuit Policies — Data Storage and Security**
+    >
+    > Circuit stores your data using Supabase, a managed cloud database and storage provider, and runs its application on Fly.io, a cloud hosting provider. Both process your data on Circuit's behalf and under the retention and deletion terms described above, and both maintain SOC 2 Type 2 certification. Data is encrypted in transit and at rest. You can review each provider's security practices at https://supabase.com/docs/guides/security and https://fly.io/docs/security/security-at-fly-io/.
+    >
+    > **Circuit Policies — Data Use**
+    >
+    > Circuit uses your data only to produce your review, to improve the quality of Circuit's reviews, and to evaluate how well our system performs. Only the Circuit team can access it. Your data is never shared with other users or any outside party, and it is never used to train AI models.
+    >
+    > **Anthropic Policies (as of 6 September 2026) — Data Retention**
+    >
+    > Submitted data and Claude's responses are retained by Anthropic for up to 30 days, then deleted. When your analysis triggers Claude to run code in a sandboxed container, the container's data, including any files or intermediate outputs generated during execution, is retained for up to 30 days. (If a submission is flagged by Anthropic's automated safety systems, Anthropic may retain the associated inputs and outputs for up to 2 years, regardless of the retention periods above.)
+    >
+    > **Anthropic Policies — Data Use**
+    >
+    > Your data is not used to train Anthropic's AI models. Circuit has not opted into Anthropic's Development Partner Program or any other data-sharing arrangement for model improvement.
+    >
+    > For more information on Anthropic's Data Retention and Data Use policies, please see https://platform.claude.com/docs/en/manage-claude/api-and-data-retention.
+
+    **Compact subsequent notice:**
+
+    > Circuit stores your analysis, the feedback it generates, and your chat for 90 days, then deletes them; your report stays until you delete it or your account. Circuit also sends your submission to Anthropic, which retains it for up to 30 days. Avoid submitting information you're not permitted to share with third-party service providers. [Full data policy →]
+
+    The Anthropic-policy statements are dated ("as of 6 September 2026"); re-verify them against Anthropic's current documentation before launch and at any Anthropic policy change.
   * Disclosure must be visible at or before first submission — not behind a link or TOS. Repeat submissions don't require re-ack. One disclosure per user.
   * v1 rationale: Circuit is an early-stage standalone tool with open self-service signup (PRD 1), reached by users the operator points to the URL, not a mature commercial SaaS. Signup is open self-service rather than a gated roster, so clear up-front disclosure — not a known-audience assumption — is what carries the privacy posture in v1. v2 shifts to opt-in consent as the user base grows.
-* **Data Retention** (Priority: P1) — 12 months from submission date for all logging tables **except `prompts`** (exempt — Circuit's own prompts, not user data). Per-table action:
-  * **submissions** — anonymize: null `user_id`, `rejection_message`. Preserve aggregate fields.
-  * **submission_text** — anonymize: null `input_text` (the raw pasted text now lives here, not on `submissions`).
-  * **critique_log** — preserve in full (no user-identifiable data lives directly on it; identity link is via `submissions.user_id` already nulled).
-  * **context_log** — anonymize: null `extracted_context`. `reasoning_summary` (Q9-11): default to anonymizing it too — null at the 12-month step — **unless** a pre-launch sample of real outputs shows the field reliably stays abstract (does not quote or paraphrase user-submitted text), in which case it may be preserved. `thinking_summary`: **anonymize** — null at the 12-month scrub (unconditional; higher privacy risk than `reasoning_summary`, more likely to echo submission specifics). `user_template_hash`: non-identifying, preserved. Preserve everything else.
-  * **submission_attachments** — anonymize: delete Storage files, null `storage_url`. Preserve metadata. (All attachments reach this scrub at the 12-month mark; there is no earlier opt-out cleanup in v1.)
-  * **reviewer_log** — preserve in full, with the same `reasoning_summary` caveat as `context_log` (Q9-11): default to anonymizing `reviewer_log.reasoning_summary` (null at the 12-month step) unless the pre-launch sample shows it reliably stays abstract. `thinking_summary`: **anonymize** — null at the 12-month scrub (unconditional; higher privacy risk). `user_template_hash`: non-identifying, preserved.
-  * **user_feedback** — preserve in full (no user-identifiable data; identity link is via `submissions.user_id` already nulled).
-  * **chat_log** — **delete** rows past the 12-month window. Lower long-term value, higher privacy risk (users may share sensitive context in conversation).
-  * **prompts** — **preserved as-is; never scrubbed.** Holds Circuit's own prompts, not user data. (The `user_template_hash` added to `reviewer_log`/`context_log` is non-identifying and preserved.)
+* **Data Retention** (Priority: P1) — the canonical disclosure copy above is the governing statement; this section maps it onto the schema. The window is **90 days from submission date**, and the terminal action for user content is **permanent deletion** (not anonymization). Three retention classes:
+  1. **Deleted at 90 days** — the submitted data, the written feedback Circuit generates about it (including any quoted passages), and chat.
+  2. **Kept until the user deletes their data or account** — the pre-rendered report HTML in Supabase Storage (XC-10), addressable via its permalink. It is the one artifact that retains generated-feedback content past 90 days, deliberately, under the user's own control; it is removed by `delete_user_data` (Q9-1/Q9-2), never by the scrub.
+  3. **Retained indefinitely** — non-identifying summary information per review (verdict, finding counts and severities, timing/volume/usage metrics) used to improve and evaluate Circuit. Nothing in this class can reproduce user content or generated feedback.
+
+  Per-table action at the 90-day scrub:
+  * **submissions** — preserve the row (class 3 metadata: timestamps, validation outcome, model/version, capture source); null `rejection_message` (user-facing copy that can echo submitted filenames/content). `user_id` is retained while the account exists — it is what keeps the report permalink and history reachable (class 2); it is removed with everything else at full data deletion.
+  * **submission_text** — null `input_text` (class 1: the submitted analysis).
+  * **submission_attachments** — delete the Storage files, null `storage_url` and `original_filename` (a user-chosen filename can itself be identifying). Preserve the non-identifying metadata (`attachment_type`, `mime_type`, `size_bytes`, `position`, `validation_status`, timestamps).
+  * **context_log** — null `extracted_context`, `reasoning_summary`, and `thinking_summary` (all class 1: generated content that quotes or paraphrases the submission — deletion is unconditional; the earlier Q9-11 "sample and maybe preserve" rule is retired). Preserve `analysis_domain` / `analysis_type` (coarse categorical labels, class 3) and all execution metadata.
+  * **reviewer_log** — null `findings`, `reasoning_summary`, and `thinking_summary` (class 1: the written feedback, including evidence quotes; unconditional, Q9-11 retired). Preserve `status`, latency, token counts, `prompt_hash`, `user_template_hash`, and `error_detail` (technical diagnostics, class 3). Severity-level aggregates survive on `critique_log`.
+  * **critique_log** — preserve in full: this table *is* the indefinitely-retained summary record (verdict, `finding_count`, `highest_severity`, timing).
+  * **chat_log** — **delete** rows past the 90-day window (class 1; users may share sensitive context in conversation).
+  * **user_feedback** — preserve in full (votes and indices only; non-identifying, class 3).
+  * **prompts** — exempt; **preserved as-is, never scrubbed** (Circuit's own prompts, not user data).
+  * **Report HTML (Supabase Storage)** — untouched by the scrub (class 2; removed only by full data/account deletion).
   * Calendar-based, rolling daily purge (not per-group).
 
 -----
@@ -230,7 +278,7 @@ PRD 9 doesn't own user-facing UX. Content requirements PRD 10 must implement:
 -----
 #### Technical Considerations
 
-* **Auditing scope (Q4-2):** there is no special compliance carve-out on persisting in-progress reviewer/context outputs in v1 — `reviewer_log` and `context_log` persist in full by default, with no redaction layer and no per-user persistence opt-out (either would break the PRD 7 evaluation, which depends on faithful per-reviewer outputs). The privacy posture rests on the controls defined in this PRD (disclosure, Circuit-team-only access, no external sharing or model training, the 12-month anonymization scrub, and the full data-deletion path), not on restricting what is logged. The one residual — `reasoning_summary` echoing user phrasing — is governed by the retention rule below (Q9-11). Revisit at the v2 opt-in-consent shift.
+* **Auditing scope (Q4-2):** there is no special compliance carve-out on persisting in-progress reviewer/context outputs in v1 — `reviewer_log` and `context_log` persist in full by default, with no redaction layer and no per-user persistence opt-out (either would break the PRD 7 evaluation, which depends on faithful per-reviewer outputs). The privacy posture rests on the controls defined in this PRD (disclosure, Circuit-team-only access, no external sharing or model training, the 90-day deletion scrub, and the full data-deletion path), not on restricting what is logged. The residual risk of `reasoning_summary` echoing user phrasing is closed by the scrub deleting it unconditionally at 90 days. Revisit at the v2 opt-in-consent shift.
 * All writes use `SUPABASE_SECRET_KEY` (never the publishable key).
 * JSONB for `findings` and `extracted_context` accommodates iteration without migration. (There is no `final_report` JSONB — the report is assembled from `reviewer_log` rows + `critique_log` report-level fields and stored as HTML in Storage, XC-1.)
 * Schema treated as append-only: new columns OK, removals/renames require a versioned migration plan.
@@ -239,7 +287,7 @@ PRD 9 doesn't own user-facing UX. Content requirements PRD 10 must implement:
 * Indexes: `submissions.user_id`, `submissions.submitted_at`, `submission_attachments.(request_id, position)`, `submission_attachments.attachment_type`, `submission_attachments.uploaded_at`, partial on `submission_attachments.storage_url`, `reviewer_log.request_id`, `reviewer_log.category`, `context_log.request_id`, `context_log.analysis_domain`, `critique_log.request_id`, `chat_log.request_id`, `user_feedback.request_id`, and a partial on `submissions.harness_run_id WHERE harness_run_id IS NOT NULL`.
 * Soft size warning if `submission_text.input_text > 100KB` or `findings` JSONB exceeds a threshold — catches anomalies early.
 * Volume estimate at v1 scale (50–200 users, ~10–50 submissions each): ~1k–10k `submissions` rows, ~7k–70k `reviewer_log` rows. Well within Supabase free tier (500MB).
-* There is no per-attachment opt-out or background deletion sweep in v1 (Q9-9). Attachments persist under the standard 12-month retention and are removed either at that scrub or when a user requests full data deletion (Q9-1). This removed the earlier open question about a post-completion deletion delay.
+* There is no per-attachment opt-out or background deletion sweep in v1 (Q9-9). Attachments persist under the standard 90-day retention and are removed either at that scrub or when a user requests full data deletion (Q9-1). This removed the earlier open question about a post-completion deletion delay.
 * **Data deletion (Q9-1 / Q9-2).** Deletion scope is "everything except my email": `submissions` + all linked child rows (`submission_text`, `submission_attachments`, `context_log`, `critique_log`, `reviewer_log`, `chat_log`, `user_feedback`) + Storage files (uploaded attachments and the pre-rendered report HTML). The user's email is retained as a deleted-user audit record; all other data is removed. The mechanism is a server-side `delete_user_data(user_id)` function. In v1 a user's "delete my data" action (PRD 10 settings, Q9-2) **triggers an alert** and an operator runs `delete_user_data` manually; the function is designed so a later move to a fully automated self-service flow (v1.1/v2) needs no schema change.
 
 -----
@@ -260,6 +308,4 @@ PRD 9 doesn't own user-facing UX. Content requirements PRD 10 must implement:
 ---
 #### Outstanding Questions
 
-* **Anthropic API retention** — does Anthropic retain API call inputs/outputs? For how long? Disclosure must reflect the full lifecycle.
 * **Supabase free-tier backup policy** — sufficient, or manual backup strategy needed?
-* **Disclosure copy** — draft <100 words. May want legal review. Must include the risk of submitting proprietary or sensitive content.

@@ -120,7 +120,7 @@ The three reviewers are invisible to users as discrete components. The user sees
 * The three reviewers should share a common prompt header (style guidelines, structured output schema, schema reminder) and differ only in the category-specific portion. Reduces drift, single place to iterate style or schema changes.
 * Schema structure is guaranteed by native structured outputs; the dispatcher's Pydantic validation is a semantic safety net, not a schema enforcer. Semantic validation error rate >1% per reviewer (wrong enum value, out-of-range severity) signals a prompt quality issue.
 * Per-reviewer latency target: median <30s, p95 <60s (per PRD 4). Reviewers run in parallel; these three shouldn't be the bottleneck.
-* No additional PII created. `findings` and `reasoning_summary` may quote user content; covered by PRD 9's 12-month anonymization (PII on `submissions.user_id` is nulled; `reviewer_log` rows are preserved).
+* No additional PII created. `findings` and `reasoning_summary` may quote user content; covered by PRD 9's 90-day retention scrub, which nulls both fields (execution metadata on `reviewer_log` is preserved).
 
 -----
 #### Integration Points
