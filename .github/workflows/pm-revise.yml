@@ -106,7 +106,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
-          claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to Nicky's review on
             circuit-prds PR #${{ steps.pr.outputs.number }}. Read
@@ -196,7 +196,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CIRCUIT_PRDS_WRITE_TOKEN }}
           display_report: true # agent's own report -> run Step Summary (the "why")
-          claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" --permission-mode bypassPermissions
+          claude_args: --model claude-fable-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to a standalone GitHub
             issue on circuit-prds: issue #${{ github.event.issue.number }}.
