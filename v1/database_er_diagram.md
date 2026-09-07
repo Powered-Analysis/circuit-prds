@@ -19,8 +19,7 @@ erDiagram
     submissions ||--o{ reviewer_log : "7 critique reviewers (1:0..7)"
     submissions ||--o{ submission_attachments : "uploaded files (1:many)"
     submissions ||--o{ chat_log : "follow-up turns (1:many)"
-    submissions ||--o{ user_feedback : "finding/chat votes (1:many)"
-    chat_log ||--o| user_feedback : "message vote (1:0..1)"
+    submissions ||--o{ user_feedback : "finding votes (1:many)"
     reviewer_log }o..o| prompts : "prompt provenance (soft, by prompt_hash)"
     context_log }o..o| prompts : "prompt provenance (soft, by prompt_hash)"
 
@@ -145,10 +144,10 @@ erDiagram
     user_feedback {
         uuid id PK
         uuid request_id FK "FK to submissions"
-        enum target_type "finding | chat_message"
-        enum reviewer_category "locates finding; null for chat_message"
-        int finding_index "0-indexed in reviewer_log.findings; null for chat_message"
-        uuid chat_log_id FK "FK to chat_log.id; null for finding"
+        enum target_type "always finding (chat_message value retired, unused)"
+        enum reviewer_category "locates finding"
+        int finding_index "0-indexed in reviewer_log.findings"
+        uuid chat_log_id FK "retired chat-vote column; unused, always null"
         enum vote "up | down; changeable (upsert)"
         timestamp created_at
         timestamp updated_at
@@ -183,8 +182,7 @@ erDiagram
 | `submissions` → `reviewer_log` | 1 : 0..7 | Long, not wide: one row per critique reviewer per submission. Composite PK = (`request_id`, `category`). |
 | `submissions` → `submission_attachments` | 1 : many | PRD 2 allows multiple figures/reports per submission; written at upload time regardless of validation outcome. |
 | `submissions` → `chat_log` | 1 : many | One row per Phase-3 follow-up chat turn. |
-| `submissions` → `user_feedback` | 1 : many | One row per thumbs up/down on a finding or chat message (Q3-2 / Q4b-5); votes are changeable (upsert). |
-| `chat_log` → `user_feedback` | 1 : 0..1 | A chat-message vote references `chat_log.id`; finding votes reference (`request_id`, `reviewer_category`, `finding_index`) instead. |
+| `submissions` → `user_feedback` | 1 : many | One row per thumbs up/down on a finding (Q3-2; voting is for findings only — no chat-message votes); votes are changeable (upsert). |
 | `reviewer_log` / `context_log` → `prompts` | many : 0..1 | **Soft** reference by `prompt_hash` (no hard FK, mirroring the denylist note) — a content-addressed link to the exact assembled prompt. `prompts` is a standalone registry, not a child of `submissions`. |
 
 ## Key structural decisions
@@ -194,7 +192,7 @@ erDiagram
 - **`reviewer_log` is shared and "long, not wide"** — a single schema across all 7 critique reviewers (one row each) prevents schema drift and reduces joins; the composite PK enforces one row per category per submission.
 - **Separation of input vs. output** — raw text lives on `submission_text` and files on `submission_attachments`; `submissions` holds only metadata. Critiques, context, and reviewer runs are derived artifacts on their own tables. The assembled report is reconstructed from `reviewer_log` + `critique_log` report-level fields (no `final_report` blob, XC-1), with a pre-rendered HTML copy in Supabase Storage keyed by `request_id` (XC-10).
 - **`reviewer_backend` is free text** — lets v2 hybrid (LLM + R sandbox) and v3 external-API reviewers be logged without a schema migration; it is also the authoritative per-reviewer model record (Q4-4), with `submissions.model_version` the submission-level default (v1: Opus, XC-4).
-- **`user_feedback` is a single table for both finding and chat votes** — findings have no unique id (they live in the `reviewer_log.findings` array), so finding votes are keyed by (`request_id`, `reviewer_category`, `finding_index`); chat votes reference `chat_log.id`. Votes are changeable, so each target is a single upserted row (Q3-2 / Q4b-5).
+- **`user_feedback` holds finding votes only** (voting is for findings only — the chat-vote path was retired; its `target_type='chat_message'` enum value and `chat_log_id` FK column remain in the deployed schema, unused, because migrations are additive). Findings have no unique id (they live in the `reviewer_log.findings` array), so votes are keyed by (`request_id`, `reviewer_category`, `finding_index`). Votes are changeable, so each target is a single upserted row (Q3-2).
 - **`prompts` is a content-addressed registry, not a child of `submissions`.** Keyed by the per-reviewer `prompt_hash` (the address *and* identity of one assembled system prompt), it dereferences to stored prompt/template text so any logged result is recoverable; decoding config is stored raw (not hashed). `reviewer_log`/`context_log` link to it via a soft `prompt_hash` reference (no hard FK, to avoid write-ordering coupling), and it is exempt from the 90-day scrub (Circuit's own prompts, not user data).
 - **Forward-compat** — JSONB on `extracted_context` and `findings` accommodates field-level refinement without migrations; the chat agent runs a fixed model (Sonnet 4.6) so no per-row model column on `chat_log` in v1.
 

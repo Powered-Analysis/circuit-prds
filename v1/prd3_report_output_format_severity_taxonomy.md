@@ -102,7 +102,7 @@ After submission and processing, the user is automatically shown the critique re
 * **PRD 4 (Async Dispatch)** — dispatcher persists per-reviewer findings to `reviewer_log`, computes the report-level fields to `critique_log`, and enforces schema conformance on returns.
 * **PRD 4a (Context Reviewer)** — does NOT produce findings against this schema; its output contract is separate (see PRD 4a). Its `reviewer_log.findings` field is always null.
 * **PRD 4b (Chat Agent)** — reads the report-level `critique_log` fields plus the `reviewer_log` rows (reviewer reasoning summaries and findings) and context reviewer output as Phase 3 session state.
-* **PRD 9 (Data Logging & Privacy)** — owns the storage contract: `critique_log.verdict`, `critique_log.finding_count`, `critique_log.highest_severity`, `reviewer_log.findings` (JSONB), `reviewer_log.reasoning_summary` (TEXT), `context_log.reasoning_summary` (TEXT), and the `user_feedback` table (finding and chat feedback). This PRD owns the schema structure; PRD 9 owns write timing and retention.
+* **PRD 9 (Data Logging & Privacy)** — owns the storage contract: `critique_log.verdict`, `critique_log.finding_count`, `critique_log.highest_severity`, `reviewer_log.findings` (JSONB), `reviewer_log.reasoning_summary` (TEXT), `context_log.reasoning_summary` (TEXT), and the `user_feedback` table (finding feedback — voting is for findings only). This PRD owns the schema structure; PRD 9 owns write timing and retention.
 * **PRD 10 (Web Application UI)** — renders the report using this schema. All layout, typography, color, and copy-UX decisions live in PRD 10.
 
 ---

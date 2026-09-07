@@ -94,7 +94,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
   * `explanation` — 2–5 sentences for non-technical leaders; should briefly note what the reviewer could not verify without the raw data.
   * `next_step` — brief guidance (1–2 sentences) per PRD 3; common pattern: pointing the user to a verification question for their AI tool with data access (e.g., "Ask your AI tool how many records had missing values and how it decided to handle them"). Detailed remediation prompts are generated on demand via the chat agent (PRD 4b).
   * `reasoning_summary` (reviewer-level, not per-finding) — a required, non-empty emitted field (per PRD 3); explicit about the v1 confidence ceiling (what could be verified with data vs. what was flagged from text). Read by the chat agent in Phase 3.
-* **Severity Calibration** (Priority: P0)
+* **Severity Calibration** (Priority: P0) — severity is graded by the consequence for the conclusion under the shared **Finding Severity** framework in the common prompt preamble (interpretive error, decision reversal, epistemic vacuum, no evaluable counterfactual — see PRD 5 §Severity Calibration for the criteria); the domain anchors below name each reviewer's domain-specific Critical/Standard cases and are read together with that shared list.
   * **Critical** — would invalidate the core conclusion if confirmed.
     * *Small Sample:* high-confidence quantitative claim driving a strategic decision from a very small sample (e.g., n = 10).
     * *Missing Data:* large share of records acknowledged missing/excluded and conclusion is sensitive to that exclusion.

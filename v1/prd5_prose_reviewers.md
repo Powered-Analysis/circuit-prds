@@ -48,13 +48,13 @@ PRD 5 specifies the three prose-native critique reviewers shipping in v1: **Meas
 -----
 #### Functional Requirements
 
-* **Measurement Reviewer Scope** (Priority: P0) — checks whether metrics, variables, and quantities support the conclusions drawn. Failure modes:
-  * **Construct-measure mismatch** — names a concept but operationalizes with a metric that doesn't measure it (e.g., engagement = logins).
-  * **Proxy without acknowledgment** — proxy treated as the underlying construct with no caveat.
-  * **Definitional ambiguity** — key term used without a clear definition; conclusion depends on unstated interpretation.
-  * **Aggregation-level mismatch** — metric defined at one level interpreted at another without acknowledging the change.
-  * **Composite metric opacity** — composite/scored metric cited without explaining its components.
-  * Out of scope: sampling errors (Selection Bias) and causal claims (Correlation vs. Causation).
+* **Measurement Reviewer Scope** (Priority: P0) — audits the analysis's measurement *design*: operationalization (the definitional rulebook mapping a construct to quantifiable properties) and instrumentation (the specification or protocol that captures those properties as data). The design is evaluated on the four qualities of a good measure, each primarily through its plausible failure states (the canonical wording is the system prompt in `backend/app/reviewers/measurement.py`):
+  * **Specific** — inclusion/exclusion criteria and parameters leave no room for two independent analysts to pull materially different data from the stated specification; disparate, incomparable sources are not combined under one label.
+  * **Accurate** — the instrument is free of systematic (non-ignorable) bias that tilts the data above or below the true construct. Random mean-zero noise is expressly not flagged.
+  * **Reliable** — the instrument yields consistent readings when the construct hasn't changed, across time (test-retest) and across observers (inter-rater); discretion-heavy rubrics and ambiguous scoring rules are flagged.
+  * **Feasible (realized)** — no silent gap between the stated design and what was executed: an unacknowledged proxy substitution or a mismatched grain (e.g., product-level design reported at category level) is flagged.
+  * A transparently acknowledged and justified compromise is not re-flagged; a review with no findings is acceptable for a rigorous, self-aware measurement strategy.
+  * Out of scope: DGP/sampling concerns — who enters the data (Selection Bias) — and causal claims (Correlation vs. Causation). Measurement governs what the numbers mean once recorded, independent of how the sample was drawn.
 * **Selection Bias Reviewer Scope** (Priority: P0) — checks whether the sample supports the population conclusion. Failure modes:
   * **Non-representative sample**, **survivorship bias**, **self-selection**, **channel/source bias**, **cohort-cutoff bias**, **exclusion criteria that bias the conclusion**.
   * Selection bias is multi-source by nature — a single analysis can contain multiple distinct selection bias issues. The reviewer must surface all distinct issues as separate findings (not a consolidated catch-all).
@@ -76,17 +76,12 @@ PRD 5 specifies the three prose-native critique reviewers shipping in v1: **Meas
   * `explanation` — 2–5 sentences, no jargon, written for non-technical BizOps/RevOps/CoS leaders. Explains *why this matters in business terms*.
   * `next_step` — brief guidance (1–2 sentences) on how to address the finding, per PRD 3. Detailed remediation prompts are generated on demand via the chat agent (PRD 4b), not embedded in the finding. No stakeholder-communication statement is generated here — that path lives in the chat agent (PRD 4b).
   * `reasoning_summary` (reviewer-level, not per-finding) — a required, non-empty emitted field (per PRD 3) recording how the reviewer reasoned, internal-only, read by the chat agent in Phase 3.
-* **Severity Calibration** (Priority: P0)
-  * **Critical** — the error invalidates the core conclusion; the user should not act on the analysis as-is.
-    * *Measurement:* headline metric doesn't measure what the conclusion claims.
-    * *Selection Bias:* sample structurally cannot support the conclusion.
-    * *Correlation vs. Causation:* a causal recommendation rests on purely correlational evidence with an identified plausible confounder.
-  * **Standard** — meaningful uncertainty or methodological/best-practice weakness; conclusion may still be usable with caveats.
-    * *Measurement:* proxy used without acknowledgment but directionally aligned; composite cited without explaining components but conclusion doesn't hinge on it.
-    * *Selection Bias:* imperfect representativeness with identifiable bias direction; mentioned-but-unjustified exclusion unlikely to shift the conclusion.
-    * *Correlation vs. Causation:* causal language used in passing without the conclusion hinging on it.
+* **Severity Calibration** (Priority: P0) — severity is graded by the consequence for the conclusion, not by how serious the underlying mistake sounds, under the shared **Finding Severity** framework in the common prompt preamble (`_critique_base.py`, applies to all seven reviewers). Its Critical criteria: **interpretive error** (the claim is wrong in *kind* — asserts something the evidence cannot speak to; wrong in *degree* is Standard), **decision reversal** (correction more likely than not flips direction, nulls the effect, or crosses a threshold the analysis itself states), **epistemic vacuum** (a foundation — measurement strategy, DGP, sample size, or uncertainty — is entirely absent or unevaluable, raised only within the reviewer's own domain), and **no evaluable counterfactual** (the claim requires a comparison the data cannot contain). Standard findings are the near-miss counterparts and every other inferential error threatening accuracy or precision. Domain-specific Critical anchors below are read together with that shared list:
+  * *Measurement:* no additional domain anchors — severity is governed entirely by the shared framework.
+  * *Selection Bias:* Critical — sample structurally cannot support the conclusion. Standard — imperfect representativeness with identifiable bias direction; mentioned-but-unjustified exclusion unlikely to shift the conclusion.
+  * *Correlation vs. Causation:* Critical — a causal recommendation rests on purely correlational evidence with an identified plausible confounder. Standard — causal language used in passing without the conclusion hinging on it.
 * **Unfixability Calibration** (Priority: P0) — the `not_fixable` flag is reserved for findings the analysis cannot recover from through ordinary revision, no matter how it is reworked. It is *not* "hard to fix" and *not* "can't be verified from text" — those are captured by `remediation_outlook` and by severity. Set `not_fixable = true` only when the conclusion is structurally unsupportable, e.g.:
-  * *Measurement:* the analysis never measured the construct its question asks about, so no re-cut of the existing data can answer it.
+  * *Measurement:* the latent construct is fundamentally unmeasurable — no valid proxy, operationalization, or instrument could rescue it within realistic ethical, legal, or physical constraints (epistemic dead ends, unlawful data capture, instrumentation that cannot exist within the problem's scope) — so the analytical objective must be abandoned or radically redefined.
   * *Selection Bias:* the sample cannot in principle represent the population the conclusion is about, and no available reweighting fixes it.
   * *Correlation vs. Causation:* the causal claim is unfalsifiable from the data collected and no observational adjustment recovers it.
   * When in doubt, leave `not_fixable = false`: most findings — even Critical ones — are remediable by collecting better data, re-running, or softening the claim, and should route to Needs Revision rather than Walk Away.
@@ -117,7 +112,7 @@ The three reviewers are invisible to users as discrete components. The user sees
 * Each reviewer is a direct Anthropic API call with a category-specific system prompt, a per-reviewer JSON schema via native structured outputs, and the context reviewer's one-time extraction (parsed once, held in memory) plus its structured fields (`analysis_domain`, `analysis_type`, `extracted_context`) — not raw attachments re-read per reviewer, not the context reviewer's `reasoning_summary` — as user-prompt content.
 * Each system prompt must accomplish: scope definition (with explicit cross-references to the other reviewers), failure-mode enumeration with concrete examples, evidence requirement, structured output schema enforcement, severity calibration anchors, plain-English style for non-technical leaders, and guidance on using context reviewer output without inventing findings from it.
 * Each reviewer should produce consistent output across runs of the same input — deterministic structured output where possible. (Sampling parameters like `temperature` are removed on Opus 4.7+ and return a 400 if sent; consistency comes from the structured-output schema and effort setting, not sampling knobs.)
-* The three reviewers should share a common prompt header (style guidelines, structured output schema, schema reminder) and differ only in the category-specific portion. Reduces drift, single place to iterate style or schema changes.
+* The three reviewers should share a common prompt header (style guidelines, structured output schema, schema reminder, and the shared Finding Severity framework — see Severity Calibration) and differ only in the category-specific portion. Reduces drift, single place to iterate style, schema, or severity changes — note an edit to the shared header re-versions the `prompt_hash` of all seven reviewers at once.
 * Schema structure is guaranteed by native structured outputs; the dispatcher's Pydantic validation is a semantic safety net, not a schema enforcer. Semantic validation error rate >1% per reviewer (wrong enum value, out-of-range severity) signals a prompt quality issue.
 * Per-reviewer latency target: median <30s, p95 <60s (per PRD 4). Reviewers run in parallel; these three shouldn't be the bottleneck.
 * No additional PII created. `findings` and `reasoning_summary` may quote user content; covered by PRD 9's 90-day retention scrub, which nulls both fields (execution metadata on `reviewer_log` is preserved).

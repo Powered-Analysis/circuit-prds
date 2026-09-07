@@ -336,21 +336,20 @@ chat_log (one row per chat turn):
 
 Note: the chat agent runs on a fixed model — **Claude Sonnet 4.6** (PRD 4b) — which is *not* the same as `submissions.model_version` (the reviewer model, Opus in v1). The chat-agent model is therefore a documented constant in v1, not a per-row `chat_log` column. If reviewer and chat models diverge further or the chat model becomes configurable, add a `model_version` column to `chat_log` in v2. The unlikely edge case of a model upgrade mid-session is accepted.
 
-user_feedback (child — one row per thumbs up/down on a finding or a chat message; Q3-2 / Q4b-5):
+user_feedback (child — one row per thumbs up/down on a finding; Q3-2. Voting is for findings only — chat messages carry no voting control):
 
 | Column | Type | Description |
 | --- | --- | --- |
 | id | UUID, PK | Row identifier |
 | request_id | FK to submissions | Parent submission |
-| target_type | enum | finding, chat_message |
-| reviewer_category | enum | Reviewer category locating the finding (same enum as reviewer_log.category). Set for finding; null for chat_message. |
-| finding_index | int | 0-indexed position in that reviewer's reviewer_log.findings array. Set for finding; null for chat_message. |
-| chat_log_id | FK to chat_log.id | The assistant turn being rated. Set for chat_message; null for finding. |
+| target_type | enum | Always finding. (The deployed enum also carries a chat_message value and the table a chat_log_id FK column from the retired chat-vote path — unused, retained because migrations are additive.) |
+| reviewer_category | enum | Reviewer category locating the finding (same enum as reviewer_log.category). |
+| finding_index | int | 0-indexed position in that reviewer's reviewer_log.findings array. |
 | vote | enum | up, down. Changeable — a re-vote upserts this row. |
 | created_at | timestamp | First left |
 | updated_at | timestamp | Last changed |
 
-Findings have no unique id (they live as a variable-length array in reviewer_log.findings), so finding feedback is keyed by (request_id, reviewer_category, finding_index); chat feedback references chat_log.id. Unique on (request_id, target_type, reviewer_category, finding_index) for findings and (chat_log_id) for chat messages, so a re-vote is an upsert.
+Findings have no unique id (they live as a variable-length array in reviewer_log.findings), so finding feedback is keyed by (request_id, reviewer_category, finding_index). Unique on (request_id, target_type, reviewer_category, finding_index), so a re-vote is an upsert.
 
 user_profiles (privacy and consent fields — owned by PRD 9):
 
@@ -440,7 +439,7 @@ There are **two logically distinct SSE streams with two transports**, because th
 | Event | Terminal (per turn)? | Payload | Notes |
 | --- | --- | --- | --- |
 | `delta` | no | `{text:string}` | One token/text chunk; high frequency. |
-| `message_complete` | yes | `{chat_log_id:uuid, turn_index:int, finish_reason:"stop"\|"length", cache_read_tokens:int, cache_write_tokens:int}` | `chat_log_id` is what the frontend binds the per-message thumbs up/down control to (PRD 4b / `user_feedback`). |
+| `message_complete` | yes | `{chat_log_id:uuid, turn_index:int, finish_reason:"stop"\|"length", cache_read_tokens:int, cache_write_tokens:int}` | `chat_log_id` identifies the completed turn's `chat_log` row (PRD 4b). No frontend voting control binds to it — voting is for findings only. |
 | `error` | yes | `{code:string, message:string}` | Per-turn failure. |
 
 **Conventions (both streams).** An SSE comment heartbeat (`: keepalive`) is emitted ~every 15s; a missed heartbeat is how the server reaps a dead client and evicts its session state. `session_id` is assigned at submission time and returned to the client on the `report` event; it keys the dispatcher's in-memory session dictionary (distinct from `request_id`, the DB/Storage PK, though they may carry the same value).
