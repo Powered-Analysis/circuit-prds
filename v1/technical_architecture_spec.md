@@ -220,7 +220,7 @@ submission_text (child — 1:1 with submissions; raw pasted text split off for s
 | Column | Type | Description |
 | --- | --- | --- |
 | request_id | FK to submissions, PK | Parent submission (1:1 relationship) |
-| input_text | text | Raw pasted/typed text entry. Absent when submission is attachment-only. Nulled at the 12-month scrub or on full data deletion. |
+| input_text | text | Raw pasted/typed text entry. Absent when submission is attachment-only. Nulled at the 90-day scrub or on full data deletion. |
 
 critique_log (child — one row per submission that produces a report; holds **report-level data only** — no `final_report` blob, XC-1):
 
@@ -272,7 +272,7 @@ submission_attachments (child — one row per uploaded file, written at upload t
 | id | UUID, PK | Unique row identifier |
 | request_id | FK to submissions | Links to parent submission |
 | attachment_type | enum | report, figure |
-| storage_url | text | Supabase Storage path. Nullable after the 12-month retention scrub or a full data deletion (Q9-1). |
+| storage_url | text | Supabase Storage path. Nullable after the 90-day retention scrub or a full data deletion (Q9-1). |
 | original_filename | text | User-facing filename as uploaded |
 | mime_type | text | MIME type (e.g., image/png, application/pdf) |
 | size_bytes | int | File size in bytes |
@@ -361,25 +361,26 @@ PRD 1 creates the user_profiles table and owns authentication-related columns. P
 | consent_granted | boolean, default True | v1: set to True on disclosure acknowledgment. v2: represents active opt-in/opt-out. |
 | consent_timestamp | timestamp | When consent_granted was last set or changed. |
 
-There is no `retain_attachments` column in v1: the per-attachment opt-out and its background-deletion sweep were retired (Q9-9). Attachments persist under the standard 12-month retention; the only user-facing removal path is full data deletion (Q9-1/Q9-2).
+There is no `retain_attachments` column in v1: the per-attachment opt-out and its background-deletion sweep were retired (Q9-9). Attachments persist under the standard 90-day retention; the only user-facing removal path is full data deletion (Q9-1/Q9-2).
 
 ### Data Retention
 
-Retention period: 12 months from submission date for all logging tables (submissions, submission_text, critique_log, context_log, submission_attachments, reviewer_log, chat_log, user_feedback); `prompts` is exempt (Circuit's own prompts, not user data).
+Retention period: 90 days from submission date, with **permanent deletion** (not anonymization) of user content and generated feedback — governed by the canonical disclosure copy in PRD 9. The pre-rendered report HTML in Supabase Storage is exempt from the scrub (kept until the user deletes their data or account); `prompts` is exempt entirely (Circuit's own prompts, not user data).
 
-Retention actions by table:
+Retention actions by table at the 90-day scrub:
 
-* submissions — Anonymization. user_id and rejection_message set to NULL. Other fields preserved (submitted_at, submission_validated, rejection_type, model_version).
-* submission_text — Anonymization. input_text set to NULL (the raw pasted text lives here now, not on submissions).
-* critique_log — Preserved as-is. No user-identifiable data lives directly on this table.
-* context_log — Anonymization. extracted_context set to NULL (may contain domain-specific details from the submission). reasoning_summary (Q9-11): default to anonymizing it too — null at the 12-month step — unless a pre-launch sample of real outputs shows the field reliably stays abstract (does not quote or paraphrase user-submitted text), in which case it may be preserved. thinking_summary set to NULL (unconditional; higher privacy risk than reasoning_summary). user_template_hash preserved (non-identifying). Other fields preserved (context_approved, rejection_type, analysis_domain, analysis_type, latency, tokens, status, timestamps).
-* submission_attachments — Anonymization. Storage files deleted from Supabase Storage. storage_url set to NULL. Metadata fields preserved (size_bytes, mime_type, attachment_type, position, validation_status, original_filename). All attachments reach this scrub at the 12-month mark; v1 has no earlier opt-out cleanup (Q9-9).
-* reviewer_log — Preserved as-is, with the same reasoning_summary caveat as context_log (Q9-11): default to anonymizing reviewer_log.reasoning_summary — null at the 12-month step — unless the pre-launch sample shows it reliably stays abstract. thinking_summary set to NULL (unconditional; higher privacy risk). user_template_hash preserved (non-identifying). No user-identifiable data otherwise lives directly on this table; user identity is linked only through request_id to `submissions.user_id`, which is nullified by the submissions anonymization step.
-* user_feedback — Preserved as-is. No user-identifiable data lives directly on this table.
-* chat_log — Deletion. All rows past the 12-month window are deleted. Follow-up conversations carry higher privacy risk and lower long-term trend value.
+* submissions — Row preserved as non-identifying summary metadata (submitted_at, submission_validated, rejection_type, model_version, capture_source); rejection_message set to NULL (user-facing copy can echo submitted filenames/content). user_id is retained while the account exists — it keeps the report permalink and history reachable — and is removed at full data deletion.
+* submission_text — input_text set to NULL (the submitted analysis).
+* critique_log — Preserved as-is: this table is the indefinitely-retained summary record (verdict, finding_count, highest_severity, timing).
+* context_log — extracted_context, reasoning_summary, and thinking_summary set to NULL (generated content that quotes or paraphrases the submission; unconditional — the earlier Q9-11 sample-and-maybe-preserve rule is retired). analysis_domain / analysis_type preserved (coarse categorical labels), user_template_hash preserved (non-identifying), execution metadata preserved (context_approved, rejection_type, latency, tokens, status, timestamps).
+* submission_attachments — Storage files deleted from Supabase Storage; storage_url and original_filename set to NULL (a user-chosen filename can itself be identifying). Non-identifying metadata preserved (size_bytes, mime_type, attachment_type, position, validation_status, timestamps). All attachments reach this scrub at the 90-day mark; v1 has no earlier opt-out cleanup (Q9-9).
+* reviewer_log — findings, reasoning_summary, and thinking_summary set to NULL (the written feedback, including evidence quotes; unconditional, Q9-11 retired). status, latency, token counts, prompt_hash, user_template_hash, and error_detail preserved (technical diagnostics). Severity-level aggregates survive on critique_log.
+* user_feedback — Preserved as-is. Votes and indices only; non-identifying.
+* chat_log — Deletion. All rows past the 90-day window are deleted. Follow-up conversations carry higher privacy risk and lower long-term trend value.
 * prompts — Preserved as-is; never scrubbed. Holds Circuit's own prompts, not user data.
+* Report HTML (Supabase Storage) — untouched by the scrub; removed only by full data/account deletion (Q9-1/Q9-2).
 
-Retention schedule is calendar-based (rolling 365-day window), not per-group.
+Retention schedule is calendar-based (rolling 90-day window), not per-group.
 
 See PRD 9 for the complete retention policy, consent model, disclosure requirements, and data-deletion behavioral contract.
 
@@ -394,7 +395,7 @@ Supabase Storage is used for figure uploads (images) and report uploads (documen
 * Accepted report formats (per PRD 2): .pdf (sent natively), .docx (text extracted server-side), .rtf (decoded server-side), .txt/.text, and markdown/lightweight markup that arrives as plain text (.md, .mdx, .markdown, .rst, .adoc, .asciidoc, .textile, .wiki). Legacy binary .doc and all other document formats (.odt, .pages, .wpd, .xps, .djvu, .tex, and the long tail) are rejected at Gate 1 with an honest "convert to PDF or .docx" message.
 * File size limits per PRD 2: max 5 attachments per submission, 10 MB per file (Q2-1 / Q2-2); analysis-text limit 50,000 characters.
 
-Attachment retention behavior: v1 has no per-attachment opt-out (Q9-9). Uploaded files are stored in Supabase Storage, processed during context review and critique, and retained under the standard 12-month policy, then deleted from Storage at that scrub. A user who does not want their files stored requests full data deletion (Q9-1/Q9-2), which removes the Storage files (and all linked DB rows) ahead of the retention window. There is no background per-submission deletion sweep.
+Attachment retention behavior: v1 has no per-attachment opt-out (Q9-9). Uploaded files are stored in Supabase Storage, processed during context review and critique, and retained under the standard 90-day policy, then deleted from Storage at that scrub. A user who does not want their files stored requests full data deletion (Q9-1/Q9-2), which removes the Storage files (and all linked DB rows) ahead of the retention window. There is no background per-submission deletion sweep.
 
 Tier: Free tier assumed sufficient for initial launch (500MB DB size, 50MB file storage). Report and figure uploads may push against the 50MB storage limit depending on usage patterns.
 

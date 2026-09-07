@@ -109,7 +109,7 @@ Context review is invisible on the happy path — no "context review" step appea
 * The prompt is **source-agnostic** — it does not branch on which AI tool produced the analysis (ChatGPT, Claude, analytics platform). Circuit never collects the source tool (zero-config), so format variance (markdown, prose, tables, code blocks) is handled by robust prompting, and tool-output robustness is a corpus-coverage concern (PRD 7), not a code path.
 * The system prompt must (a) gate accurately, (b) extract structured context on accept, (c) emit a substantive `reasoning_summary` field (per PRD 3) for chat agent use. It must not reference critique categories or pre-judge findings.
 * Extraction quality directly affects downstream reviewer performance and chat agent quality — should be evaluated as part of PRD 7.
-* No additional PII is created beyond what PRD 9 specifies. Because `extracted_context` can quote user-submitted content (claims, data sources, named entities), it is treated as user content and nulled when PRD 9's 12-month anonymization runs — unlike the reviewer-generated metadata fields, which are preserved.
+* No additional PII is created beyond what PRD 9 specifies. Because `extracted_context` can quote user-submitted content (claims, data sources, named entities), it is treated as user content and nulled when PRD 9's 90-day deletion scrub runs — unlike the reviewer-generated metadata fields, which are preserved.
 
 -----
 #### Integration Points

@@ -17,7 +17,7 @@ This PRD defines Circuit's rate limiting system and request lifecycle for critiq
 ##### User Goals
 
 * Know the daily cap up front (10 critiques/user, resets midnight UTC).
-* See a clear inline error when the cap is hit, with exact reset time in UTC, a countdown, and manual support instructions.
+* See a clear inline error when the cap is hit, with exact reset time in UTC and a countdown.
 * Appeal limits through the operator (no in-app request button in v1).
 
 ##### Non-Goals
@@ -33,7 +33,7 @@ This PRD defines Circuit's rate limiting system and request lifecycle for critiq
 
 **User**
 
-* As a user, I want to see a clear inline error when I try to submit after hitting the daily cap, with the reset time in UTC, a countdown, and instructions to contact the operator for an override.
+* As a user, I want to see a clear inline error when I try to submit after hitting the daily cap, with the reset time in UTC and a countdown.
 * As a user, I want to see the live number of submissions I have remaining before reset ("X of 10 left; resets at midnight UTC in 4h 12m") so I can plan or request an override.
 
 **Operator**
@@ -74,7 +74,7 @@ First-time copy in the onboarding or submission interface (PRD 10) mentions the 
 **Core Experience**
 
 * **Submission under limit** — submission proceeds normally; the live remaining-count is always visible: "X of 10 left; resets at midnight UTC (in 4h 12m)." This is a number of submissions remaining, not a percent.
-* **At limit** — inline error on submit: "You've reached your daily limit of 10 critiques. Your limit resets at midnight UTC (in X hours Y minutes). For a higher limit, contact the operator."
+* **At limit** — inline error on submit: "You've reached your daily limit of 10 critiques. Your limit resets at midnight UTC (in X hours Y minutes)." The copy does not direct users to contact the operator; the operator-override path exists (see Operator Controls) but is not advertised in the error message.
 
 **Edge Cases**
 
