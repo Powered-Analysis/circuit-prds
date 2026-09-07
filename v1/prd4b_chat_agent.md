@@ -80,17 +80,17 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
   * For failed/timed-out categories: acknowledge unavailability; suggest resubmission if the user wants that category reviewed.
   * When a user asks for help resolving findings, the agent may connect related findings across reviewers into a single coherent recommendation rather than addressing each in isolation — reviewers can surface the same underlying issue, and joining the dots is more useful than a siloed per-finding fix.
   * Concise (2–5 sentences) for straightforward clarifications; longer only when explicitly asked.
-  * Responses stream token-by-token via SSE, consistent with report delivery (technical requirement; rendering owned by PRD 10). Chat uses **Stream B** of the SSE Event Contract (Technical Architecture Spec, the authoritative source — XC-6): a persistent `GET /api/sessions/{session_id}/stream` channel carries `delta` token chunks and a terminal `message_complete` event per turn (the latter returns the `chat_log_id` the feedback control binds to); user turns are sent via `POST /api/sessions/{session_id}/messages`. The persistent channel's close is the session-eviction trigger (see Session Lifecycle).
+  * Responses stream token-by-token via SSE, consistent with report delivery (technical requirement; rendering owned by PRD 10). Chat uses **Stream B** of the SSE Event Contract (Technical Architecture Spec, the authoritative source — XC-6): a persistent `GET /api/sessions/{session_id}/stream` channel carries `delta` token chunks and a terminal `message_complete` event per turn (the latter identifies the completed turn's `chat_log` row); user turns are sent via `POST /api/sessions/{session_id}/messages`. The persistent channel's close is the session-eviction trigger (see Session Lifecycle).
 * **Scope Boundaries and Redirects** (Priority: P0)
   * Out-of-scope categories: new analysis requests, re-run requests, new submission requests, unrelated questions, requests to generate analysis or write reports.
   * Redirect with a brief one-sentence reason. v1 may stop there — extended "constructive next step" wording is optional (NB indicated comfort with just stating it's out of scope).
   * No excessive apology. Brief and direct.
 * **Turn-Level Logging** (Priority: P0)
   * Every turn writes to `chat_log` synchronously with delivery. User rows: role=user — or `starter` when the turn came from a starter chip (see Chat Starters) — content, created_at. Assistant rows: role=assistant, content, cache_read_tokens, cache_write_tokens, created_at. `turn_index` is sequential and zero-indexed.
-* **Response Feedback** (Priority: P1)
-  * Each assistant message carries a thumbs up / thumbs down control. A vote logs to the `user_feedback` table, referencing the rated message by `chat_log.id`.
-  * Votes are **changeable** — a user can switch their up/down vote or clear it after the initial selection; the stored vote reflects the latest choice.
-  * This is a lightweight quality signal mirroring the per-finding feedback (PRD 3, Q3-2) and shares the same `user_feedback` table.
+* **Start a New Chat** (Priority: P1)
+  * The user can start a new chat at any point in a live session (PRD 10 owns the control): the conversation history is discarded and the next turn begins a fresh conversation grounded in the same report context; the starter chips reappear.
+  * Prior chats are not preserved for the user — earlier turns are no longer accessible in the UI once a new chat starts. Turn rows already written to `chat_log` remain logged (PRD 9).
+  * **No per-message response feedback** — voting is for findings only (PRD 3, Q3-2); assistant messages carry no thumbs control (decided on PR circuit#116, superseding the earlier Q4b-5 direction).
 * **Session Lifecycle** (Priority: P0)
   * **No idle timeout.** A session stays alive as long as the user keeps the app open and the Machine is running. There is no inactivity timer disabling follow-up.
   * **Session ends on** one of: the user closing or navigating away from the app (its SSE connection closes), the user starting a new submission (the client closes the prior session's SSE channel before opening the new one — PRD 10 owns this), or a Machine restart (deploy/crash/maintenance). Eviction is implemented once, server-side, keyed to SSE channel close on every close path; all three end states funnel through it (a restart trivially so). On any of these, in-memory context is evicted.

@@ -29,7 +29,7 @@ PRD 10 owns Circuit v1's full user-facing surface — the single web app handlin
 * No data schemas, validation logic, dispatcher behavior, reviewer prompts, or chat grounding rules — those are upstream.
 * No authentication flows (PRD 1).
 * No marketing landing page or external entry points (`marketing/web_build/`). PRD 10 starts at "user is authenticated and on the submission interface."
-* No live moderation or in-product reporting workflows in v1. (Lightweight per-finding and per-chat-message thumbs up/down feedback *is* in v1 — see Functional Requirements.)
+* No live moderation or in-product reporting workflows in v1. (Lightweight per-finding thumbs up/down feedback *is* in v1 — see Functional Requirements. Voting is for findings only — chat messages carry no voting control.)
 * No analytics dashboards or admin views — user-facing surface only.
 
 -----
@@ -117,12 +117,13 @@ PRD 10 owns Circuit v1's full user-facing surface — the single web app handlin
   * Thread renders user and assistant turns visually distinct. Assistant messages stream token-by-token via SSE.
   * Input disabled while a response is streaming.
   * One-click copy on assistant responses.
-  * A thumbs up/down control on each assistant chat message (Q4b-5) for the user to rate the response. Votes are logged to the `user_feedback` table referencing `chat_log.id`, and are changeable.
+  * **No voting on chat messages** — thumbs up/down feedback exists on finding cards only (Q3-2); assistant chat messages carry no rating control (decided on PR circuit#116, superseding the earlier Q4b-5 direction).
+  * **"Start a new chat" control** — clears the current conversation and begins a fresh chat grounded in the same report; the starter chips reappear in the refreshed chat. Prior chats are not preserved for the user — once a new chat starts, earlier turns are no longer accessible in the UI (rows already written to `chat_log` remain logged per PRD 9).
   * **No idle timeout** (PRD 4/4b): the chat stays active as long as the app is open. The session-expired state appears only after a Machine restart (deploy/crash) — shown on the user's next interaction attempt, input disabled with an inline message (session expired; the report is still saved) and resubmission guidance. No advance "about to expire" warning is needed since nothing expires on a timer. A send into a dead session (the message `POST` returns 404 after a restart or dropped stream) must switch the thread to the session-expired state — never a spinner, retry loop, or raw error.
   * **New submission ends the prior chat session client-side** (PRD 4b): before starting a new submission, the frontend closes the prior session's `EventSource` — that close is the server's eviction trigger; there is no separate server-side new-submission eviction path in v1.
   * One-click copy/export of the full report so users can carry it into another tool after the session ends (PRD 3). The export **excludes the context reviewer's extracted summary** (XC-9) — that content stays internal.
   * Chat is visually subordinate to the report. Mobile: single column, no horizontal scroll.
-  * Prior turns persist across page refresh while the session is alive (load `chat_log` by `request_id`).
+  * Prior turns of the **current** chat persist across page refresh while the session is alive (load `chat_log` by `request_id`); turns from before a "Start a new chat" reset are not re-shown.
 * **User Settings dashboard** (Priority: P1) — accessible from a small header affordance. A fuller account-management surface in v1 (Q1-2), not a minimal panel.
   * Standard account management — e.g., change password (PRD 1).
   * "Delete my data" control (PRD 9, Q9-2) with confirmation — triggers full account/data deletion (Q9-1). This is the only data-removal option in v1; there is no per-attachment opt-out toggle (Q9-9).

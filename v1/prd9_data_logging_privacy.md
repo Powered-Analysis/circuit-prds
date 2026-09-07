@@ -175,21 +175,20 @@ Decoding config (`model`, `effort`, `thinking_display`, `max_tokens`, `output_sc
 | `cache_write_tokens` | int | Anthropic prompt-cache write tokens (assistant turns only). Null for user turns. Expected to be nonzero on the first turn (prefix write) and on a rare post-1-hour-idle re-write. |
 | `created_at` | timestamp | Turn timestamp. |
 
-**user_feedback** (Priority: P1) — child, one row per thumbs up/down a user leaves on (a) an individual finding or (b) a chat-agent message (Q3-2, Q4b-5). Findings have no unique identifier (they live as a variable-length array in `reviewer_log.findings`), so finding feedback is keyed by `(request_id, reviewer_category, finding_index)`; chat feedback references `chat_log.id`. A user may change a vote, so each target has at most one row (upsert) and `updated_at` tracks the last change.
+**user_feedback** (Priority: P1) — child, one row per thumbs up/down a user leaves on an individual finding (Q3-2). Voting is for findings only — chat messages carry no voting control (decided on PR circuit#116, superseding the earlier Q4b-5 direction). Findings have no unique identifier (they live as a variable-length array in `reviewer_log.findings`), so finding feedback is keyed by `(request_id, reviewer_category, finding_index)`. A user may change a vote, so each target has at most one row (upsert) and `updated_at` tracks the last change.
 
 | Column | Type | Description |
 | --- | --- | --- |
 | `id` | UUID, PK | Unique row identifier. |
 | `request_id` | FK to submissions | Parent submission the feedback is about. |
-| `target_type` | enum | `finding` \| `chat_message`. Discriminates which optional columns apply. |
-| `reviewer_category` | enum | Reviewer category locating the finding (same enum as `reviewer_log.category`). Set for `finding`; null for `chat_message`. |
-| `finding_index` | int | 0-indexed position within that reviewer's `reviewer_log.findings` array. Set for `finding`; null for `chat_message`. |
-| `chat_log_id` | FK to chat_log.id | The assistant turn being rated. Set for `chat_message`; null for `finding`. |
+| `target_type` | enum | Always `finding`. (The deployed enum also carries a `chat_message` value and the table a `chat_log_id` FK column from the retired chat-vote path — both unused and never written, retained because schema migrations are additive.) |
+| `reviewer_category` | enum | Reviewer category locating the finding (same enum as `reviewer_log.category`). |
+| `finding_index` | int | 0-indexed position within that reviewer's `reviewer_log.findings` array. |
 | `vote` | enum | `up` \| `down`. Changeable — a re-vote updates this row. |
 | `created_at` | timestamp | When the feedback was first left. |
 | `updated_at` | timestamp | When the vote was last changed. |
 
-Uniqueness: `(request_id, target_type, reviewer_category, finding_index)` for findings and `(chat_log_id)` for chat messages, so a re-vote is an upsert rather than a new row. A user can also **clear** a vote (untoggle an accidental thumb): clearing deletes the row — an un-voted target is the absence of a row, so no "none" value is ever stored and the `vote` enum stays `up | down`.
+Uniqueness: `(request_id, target_type, reviewer_category, finding_index)`, so a re-vote is an upsert rather than a new row. A user can also **clear** a vote (untoggle an accidental thumb): clearing deletes the row — an un-voted target is the absence of a row, so no "none" value is ever stored and the `vote` enum stays `up | down`.
 
 **user_profiles — privacy fields** (Priority: P0) — PRD 9 owns these columns; PRD 1 creates the table. Both are written via `SUPABASE_SECRET_KEY`. v2 upgrade (mandatory ack → genuine opt-in) requires no schema migration — only application logic changes. (There is no `retain_attachments` column in v1: the per-attachment opt-out and its background-deletion sweep were retired — see Q9-9. Attachments follow the standard retention policy; full data deletion is the only user-facing removal path.)
 
@@ -295,13 +294,13 @@ PRD 9 doesn't own user-facing UX. Content requirements PRD 10 must implement:
 
 * **PRD 1 (Auth & Access Control)** — creates `user_profiles`; PRD 9 owns the consent/preference columns on it.
 * **PRD 2 (Input Handling)** — validated submission metadata populates `submissions`; pasted text populates `submission_text`; uploads populate `submission_attachments`. Total-size cap can be enforced by summing `submission_attachments.size_bytes` per `request_id`.
-* **PRD 3 (Report Output)** — defines the per-finding schema for `reviewer_log.findings` and the report-level fields on `critique_log` (there is no `final_report` blob, XC-1). The `user_feedback` finding-vote contract is PRD 3 (finding flag, Q3-2) and PRD 4b (chat vote, Q4b-5); PRD 10 owns the UI.
+* **PRD 3 (Report Output)** — defines the per-finding schema for `reviewer_log.findings` and the report-level fields on `critique_log` (there is no `final_report` blob, XC-1). The `user_feedback` finding-vote contract is PRD 3 (finding flag, Q3-2); PRD 10 owns the UI.
 * **PRD 4 (Async Dispatch)** — defines when rows are written; PRD 9 defines what.
 * **PRD 4a (Context Reviewer)** — writes to `context_log` (its own table, not `reviewer_log`).
 * **PRD 4b (Chat Agent)** — writes to `chat_log` per turn; reads `reviewer_log` and `critique_log` as session context (the context reviewer's output comes from the dispatcher's in-memory copy — in v1 `context_log` is write-only, not read back by the chat agent); may fetch `reviewer_log.thinking_summary` on demand via the scoped `get_reviewer_thinking` retrieval tool.
 * **PRD 7 (Evaluation Framework)** — runs SQL queries against `reviewer_log` and `context_log`. Schema design directly enables this. The optional `submissions.harness_run_id` column (Q7-8) keeps eval-harness submissions filterable from production traffic.
 * **PRD 8 (Rate Limiting)** — may query `submissions.submitted_at` for daily counts but maintains its own counters separately.
-* **PRD 10 (Web UI)** — owns disclosure rendering (first-login + settings page), the "delete my data" control in user settings (Q9-2), and the thumbs up/down controls that write to `user_feedback` (per-finding, Q3-2; per-chat-message, Q4b-5). No `retain_attachments` opt-out UI in v1.
+* **PRD 10 (Web UI)** — owns disclosure rendering (first-login + settings page), the "delete my data" control in user settings (Q9-2), and the per-finding thumbs up/down controls that write to `user_feedback` (Q3-2; findings only — no chat-message voting). No `retain_attachments` opt-out UI in v1.
 * **Supabase Postgres & Storage** — table storage + uploaded files.
 * **Anthropic API** — submission content is transmitted on every reviewer/chat call; disclosure must reflect this.
 
