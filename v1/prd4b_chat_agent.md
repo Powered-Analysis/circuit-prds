@@ -37,7 +37,7 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
 **User**
 
 * As a user, I want to ask "Why was this flagged as standard instead of critical?" and get an explanation specific to my analysis, so I can calibrate my response.
-* As a user, I want to ask "Can you explain the selection bias finding in simpler terms?" and get a plain-English answer with no statistical training required.
+* As a user, I want to ask "Can you explain the DGP finding in simpler terms?" and get a plain-English answer with no statistical training required.
 * As a user, I want to ask "What should I tell my VP about this analysis?" and get a suggested framing for stakeholder communication — including when the verdict is Walk Away and I have to explain why we're abandoning the analysis (the "How do I communicate about this result?" starter covers this directly).
 * As a user, I want to ask about a category with no findings and get the reviewer's reasoning, not just "nothing was found."
 * As a user who asks an out-of-scope question (e.g., "Re-run with different assumptions"), I want a clear redirect that tells me what to do instead.

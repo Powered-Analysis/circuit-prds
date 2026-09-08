@@ -59,6 +59,7 @@ erDiagram
         text model_version "default reviewer model (v1 Opus); per-reviewer on reviewer_backend"
         enum capture_source "web_form | extension"
         text harness_run_id "optional; eval-harness tag (PRD 7); null in prod"
+        text share_slug "public share link slug; null until owner opts in; unique when present"
     }
 
     submission_text {
@@ -101,7 +102,7 @@ erDiagram
 
     reviewer_log {
         uuid request_id PK,FK "composite PK with category"
-        enum category PK "measurement|selection_bias|correlation_causation|small_sample_high_variance|missing_data|outliers|data_visualization"
+        enum category PK "measurement|dgp|causality|size_and_variance|missing_data|outliers|data_visualization"
         enum status "success|timeout|schema_error|api_error|no_findings|inconclusive"
         jsonb findings "empty array on no_findings; null on fail/inconclusive"
         text reasoning_summary "emitted output field; read by chat agent"

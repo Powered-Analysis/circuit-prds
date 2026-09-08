@@ -2,7 +2,7 @@
 
 #### tl;dr
 
-PRD 6 specifies the four *computation-native* critique reviewers shipping in Circuit v1: **Small Sample Size / High Variance**, **Missing Data**, **Outliers**, and **Data Visualization**. In their ideal form these reviewers need dataset access to fully verify findings; v1 has only analysis text, uploaded report documents, and uploaded figure images. They detect from prose and image alone and are prompted to be **limitation-aware** — each finding states what the reviewer could not verify without the raw data and what the user should check on their own. A single flat report-level disclaimer (owned by PRD 3 / PRD 10) covers the v1 constraint once; individual findings are not separately badged. Each conforms to the same interface, structured output contract, and per-finding schema as PRD 5's reviewers. The Data Visualization reviewer additionally consumes uploaded images via multimodal API calls. v2 (R sandbox) and v3 (MCP / external data access) will swap implementations behind the same interface.
+PRD 6 specifies the four *computation-native* critique reviewers shipping in Circuit v1: **Size and Variance**, **Missing Data**, **Outliers**, and **Data Visualization**. In their ideal form these reviewers need dataset access to fully verify findings; v1 has only analysis text, uploaded report documents, and uploaded figure images. They detect from prose and image alone and are prompted to be **limitation-aware** — each finding states what the reviewer could not verify without the raw data and what the user should check on their own. A single flat report-level disclaimer (owned by PRD 3 / PRD 10) covers the v1 constraint once; individual findings are not separately badged. Each conforms to the same interface, structured output contract, and per-finding schema as PRD 5's reviewers. The Data Visualization reviewer additionally consumes uploaded images via multimodal API calls. v2 (R sandbox) and v3 (MCP / external data access) will swap implementations behind the same interface.
 
 ------
 #### Goals
@@ -10,7 +10,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
 ##### Business Goals
 
 * Ship a complete v1 critique covering all 7 inferential error categories — even findings limited to what the text and figures reveal beat silently omitting categories.
-* Establish the architectural pattern that lets v2 swap individual reviewer implementations (e.g., add an R sandbox to Small Sample) without touching the dispatcher, other reviewers, or the report contract.
+* Establish the architectural pattern that lets v2 swap individual reviewer implementations (e.g., add an R sandbox to Size and Variance) without touching the dispatcher, other reviewers, or the report contract.
 * Generate honest signal on the value of text-only detection per category via the PRD 7 evaluation framework. Directly informs v2 prioritization.
 * Maintain user trust through limitation-aware reviewer prompts and a flat report-level disclaimer — calibrated confidence rather than overstated certainty.
 
@@ -34,7 +34,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
 
 **User**
 
-* As a user, when my analysis says "we A/B tested with 25 users" and concludes the new variant is better, I want the Small Sample reviewer to flag that the sample is likely too small and explain why.
+* As a user, when my analysis says "we A/B tested with 25 users" and concludes the new variant is better, I want the Size and Variance reviewer to flag that the sample is likely too small and explain why.
 * As a user, when my analysis excludes incomplete records or stays silent on data completeness, I want the Missing Data reviewer to flag the missingness concern with a verification prompt.
 * As a user, when my analysis says "we removed three outliers to clarify the trend," I want the Outliers reviewer to flag that the removal needs justification and offer defense/disclosure language.
 * As a user, when I upload a bar chart whose y-axis is truncated, I want the Data Visualization reviewer to flag the axis manipulation directly from the image.
@@ -49,7 +49,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
 -----
 #### Functional Requirements
 
-* **Small Sample Size / High Variance Scope** (Priority: P0) — checks whether the analysis acknowledges or implies inadequate sample size or variance. Failure modes:
+* **Size and Variance Scope** (Priority: P0) — checks whether the analysis acknowledges or implies inadequate sample size or variance. Failure modes:
   * **Tiny stated sample** (n = 12, "we surveyed 25 users") for inferential claims.
   * **Unstated sample size with high-confidence claims** ("we can be confident", "this clearly shows") — yellow flag for under-powered analysis.
   * **High-variance signal without variance disclosure** (effect sizes quoted without CIs or stability).
@@ -60,7 +60,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
   * **Listwise deletion without justification** of MCAR/MAR/MNAR.
   * **Imputation without method or impact disclosure.**
   * **Missing-data silence on data-quality-prone questions** (surveys, self-report, partial customer data).
-  * **Survivorship-like missingness** (overlaps Selection Bias; may co-fire).
+  * **Survivorship-like missingness** (overlaps the DGP reviewer; may co-fire).
   * **Coverage-period gaps** in time-bounded analyses.
   * **Denominator drift** between sections without explanation.
   * **Cannot verify from text alone:** can't quantify bias without dataset access — state this limitation and point the user to check it against the data.
@@ -87,7 +87,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
 * **Structured Output Contract** (Priority: P0)
   * Same as PRD 5: returns via Anthropic's native structured outputs (`output_config.format` + per-reviewer JSON schema) with a `findings` array, and runs with adaptive thinking + `effort: high` (per PRD 3) as a reasoning aid; the schema includes a required, non-empty `reasoning_summary` field persisted to `reviewer_log.reasoning_summary`. Reviewers also request **summarized thinking** (`thinking: {display: "summarized"}`) and emit a **thinking summary** — a model-generated *summary* of the reasoning process, not a verbatim chain of thought (Opus 4.7/4.8 expose none) — persisted to `reviewer_log.thinking_summary` alongside `reasoning_summary`; a gating spike must confirm the summaries are substantive before this ships. An empty `findings` array is the explicit no-findings signal. Single retry on API error (5xx/timeout), refusal, or Pydantic validation failure (including an empty `reasoning_summary`); on second failure, `api_error` and unavailable.
 * **Per-Finding Output Conformance** (Priority: P0) — same PRD 3 per-finding schema as PRD 5, with these category-specific notes:
-  * `error_category` — `small_sample_high_variance` | `missing_data` | `outliers` | `data_visualization`.
+  * `error_category` — `size_and_variance` | `missing_data` | `outliers` | `data_visualization`.
   * `remediation_outlook` — same free-form remediation read as PRD 5 (replaces Friction). For these text-limited categories it should reflect what *the user* would need to do to fix the underlying issue (collect more data, re-run with the full dataset), not Circuit's own verification limits.
   * `not_fixable` (boolean) — same meaning as PRD 5: `true` only when the finding is fundamentally unresolvable through ordinary revision. **Do not conflate "cannot verify from text alone" with `not_fixable`.** Circuit's v1 inability to see the raw data is a *confidence* limitation (carried by the limitation framing), never grounds for `not_fixable`; the flag is about whether the user's analysis can be salvaged, not about what Circuit could check. Defaults `false`. A `critical` + `not_fixable` finding drives a Walk Away verdict (PRD 3).
   * `evidence` — direct quote preferred. For Data Visualization, evidence may reference an uploaded figure by `submission_attachments.position` (e.g., "Figure 1, the bar chart titled 'Quarterly Revenue'").
@@ -96,12 +96,12 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
   * `reasoning_summary` (reviewer-level, not per-finding) — a required, non-empty emitted field (per PRD 3); explicit about the v1 confidence ceiling (what could be verified with data vs. what was flagged from text). Read by the chat agent in Phase 3.
 * **Severity Calibration** (Priority: P0) — severity is graded by the consequence for the conclusion under the shared **Finding Severity** framework in the common prompt preamble (interpretive error, decision reversal, epistemic vacuum, no evaluable counterfactual — see PRD 5 §Severity Calibration for the criteria); the domain anchors below name each reviewer's domain-specific Critical/Standard cases and are read together with that shared list.
   * **Critical** — would invalidate the core conclusion if confirmed.
-    * *Small Sample:* high-confidence quantitative claim driving a strategic decision from a very small sample (e.g., n = 10).
+    * *Size and Variance:* high-confidence quantitative claim driving a strategic decision from a very small sample (e.g., n = 10).
     * *Missing Data:* large share of records acknowledged missing/excluded and conclusion is sensitive to that exclusion.
     * *Outliers:* outlier removal explicitly drives the conclusion ("removing top 5% reveals a clear trend") without justification.
     * *Data Visualization:* chart visually misrepresents data in a way that flips or substantially exaggerates the conclusion (y-axis manipulation on a key chart driving the recommendation).
   * **Standard** — meaningful uncertainty or methodological/best-practice weakness.
-    * *Small Sample:* moderate sample but narrow segment; missing disclosure on low-stakes claim.
+    * *Size and Variance:* moderate sample but narrow segment; missing disclosure on low-stakes claim.
     * *Missing Data:* listwise deletion mentioned without quantification; data type that typically has missingness but it's unflagged.
     * *Outliers:* capping/winsorizing without threshold detail; means cited without distribution shape on a low-stakes claim.
     * *Data Visualization:* non-zero y-axis where the underlying difference is genuine; structurally fine chart where a better type exists.
@@ -153,6 +153,6 @@ Reviewers are invisible as discrete components. Findings render with `error_cate
 * **Figure handling in v1 (cross-PRD with PRD 2 and PRD 10)** — confirm Data Visualization ships in v1 with image upload (recommendation: yes). If no, scope reviewer to text-described charts only.
 * **Per-reviewer recall target** — calibrate against PRD 7 corpus rather than picking up front. Likely lower than PRD 5 due to the text-only constraint.
 * **Per-finding confidence score (cross-PRD with PRD 3 and PRD 5)** — whether to add a continuous per-finding confidence signal alongside the limitation note.
-* **v2 migration ordering** — first candidates for R sandbox (Small Sample? Outliers?) and for MCP/data access (Missing Data?). Not a v1 decision but worth flagging.
+* **v2 migration ordering** — first candidates for R sandbox (Size and Variance? Outliers?) and for MCP/data access (Missing Data?). Not a v1 decision but worth flagging.
 * **Failure-mode prioritization per category** — Nicky's SME review needed.
 * **Per-reviewer token-cost budget** — Data Viz will be largest; pin after first drafts.

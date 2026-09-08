@@ -94,7 +94,7 @@ PRD 4b: Chat Agent
 
 PRD 5: Prose-Native Reviewer Specifications (Categories 1–3)
 
-* Delivers reviewer implementation for Measurement, Selection Bias, and Correlation vs. Causation.
+* Delivers reviewer implementation for Measurement, DGP (Data Generating Process), and Causality.
 * Includes reviewer prompt designs, expected reasoning approach, schema conformance rules, and confidence calibration mechanisms.
 * Each reviewer is an opaque async function conforming to the stable reviewer interface defined in PRD 4.
 
