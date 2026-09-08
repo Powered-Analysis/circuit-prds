@@ -237,7 +237,7 @@ critique_log (child — one row per submission that produces a report; holds **r
 
 A critique_log row is only created after the context reviewer accepts and the dispatcher fans out. Gate-1- or context-rejected submissions do not produce a critique_log row. The user-facing report is assembled from the seven `reviewer_log` rows plus these report-level fields; the durable, recoverable copy is a pre-rendered HTML page in Supabase Storage.
 
-Report retrieval (v1 report recovery, XC-10): a completed report is addressable later via a stable permalink that reuses the hashed `request_id` as the slug and serves the pre-rendered HTML page stored in Supabase Storage. A **light in-account submission-history view** (the user's list of prior reports) is in v1 scope; the fuller account-level history experience is V2/V3 (PRD 9 / PRD 10).
+Report retrieval (v1 report recovery, XC-10): a completed report is addressable later via a stable permalink that reuses the hashed `request_id` as the slug and serves the pre-rendered HTML page stored in Supabase Storage. A **light in-account submission-history view** (the user's list of prior reports) is in v1 scope; the fuller account-level history experience is V2/V3 (PRD 9 / PRD 10). Additionally, the owner can mint an **opt-in public share link** for a report (`POST /api/reports/{request_id}/share`, idempotent): `submissions.share_slug` stores an unguessable slug, and the public unauthenticated route `GET /s/{share_slug}` serves the same stored HTML with `X-Robots-Tag: noindex`. Reports are private by default; the slug (and the link) dies with the row at full data deletion (PRD 9).
 
 context_log (child — one row per submission that reaches the context reviewer; dedicated table, separate from reviewer_log):
 
@@ -287,7 +287,7 @@ reviewer_log (child — one row per *critique* reviewer per submission, written 
 | Column | Type | Description |
 | --- | --- | --- |
 | request_id | FK to submissions | Parent submission. Composite primary key with `category`. |
-| category | enum | measurement, selection_bias, correlation_causation, small_sample_high_variance, missing_data, outliers, data_visualization. Composite primary key with `request_id`. |
+| category | enum | measurement, dgp, causality, size_and_variance, missing_data, outliers, data_visualization. Composite primary key with `request_id`. |
 | status | enum | success, timeout, schema_error, api_error, no_findings, inconclusive |
 | findings | JSONB | Structured findings per PRD 3. Null on failure. Empty array when status = no_findings. Null when status = inconclusive. |
 | reasoning_summary | text | Reviewer reasoning, emitted as a required, non-empty field in the structured output (per PRD 3; never surfaced to users) — not the model's native thinking block. Null on failure. Populated for no_findings rows with the reasoning for why no issues were found. Read by the chat agent as Phase 3 context. |

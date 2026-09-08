@@ -40,7 +40,7 @@ This PRD defines the data contract for Circuit's critique report — the per-fin
 #### Functional Requirements
 
 * **Per-Finding Schema** (Priority: P0)
-  * **Error Category** — one of 7 inferential error classes: Measurement, Selection Bias, Correlation vs. Causation, Small Sample Size / High Variance, Missing Data, Outliers, Data Visualization.
+  * **Error Category** — one of 7 inferential error classes: Measurement, DGP (Data Generating Process), Causality, Size and Variance, Missing Data, Outliers, Data Visualization. (Stored/wire enum values: `measurement`, `dgp`, `causality`, `size_and_variance`, `missing_data`, `outliers`, `data_visualization`.)
   * **Severity** — Critical or Standard (see taxonomy below).
   * **Remediation Outlook** — a short, free-form reviewer assessment of how hard the finding is to fix, on a continuum from trivial to "cannot be remedied through ordinary revision." Replaces v1's rigid Low / Medium / High Friction tier: a directional read expressed in plain language rather than a fixed bucket. User-facing.
   * **Not Fixable** (boolean) — set `true` only when the reviewer judges the finding fundamentally unresolvable through ordinary revision (the analysis cannot support its conclusion no matter how it is reworked — e.g., the data never measured the thing the question asks about). Defaults `false`. Primarily a machine-readable signal: a finding that is both **Critical** and **Not Fixable** is what deterministically drives a **Walk Away** verdict (see Report-Level Schema). The reviewer sets the flag; no separate agent adjudicates it.
