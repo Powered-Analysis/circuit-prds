@@ -38,7 +38,7 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
 
 * As a user, I want to ask "Why was this flagged as standard instead of critical?" and get an explanation specific to my analysis, so I can calibrate my response.
 * As a user, I want to ask "Can you explain the selection bias finding in simpler terms?" and get a plain-English answer with no statistical training required.
-* As a user, I want to ask "What should I tell my VP about this analysis?" and get a suggested framing for stakeholder communication — including when the verdict is Walk Away and I have to explain why we're abandoning the analysis (chat starter 4, "How do I communicate about this result?", covers this directly).
+* As a user, I want to ask "What should I tell my VP about this analysis?" and get a suggested framing for stakeholder communication — including when the verdict is Walk Away and I have to explain why we're abandoning the analysis (the "How do I communicate about this result?" starter covers this directly).
 * As a user, I want to ask about a category with no findings and get the reviewer's reasoning, not just "nothing was found."
 * As a user who asks an out-of-scope question (e.g., "Re-run with different assumptions"), I want a clear redirect that tells me what to do instead.
 
@@ -60,16 +60,15 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
   * When invoked, a user turn becomes a short tool loop (call → `tool_result` → final answer) — still **one conversational turn** to the user.
   * **Terminology.** A *reasoning summary* is the reviewer's **conclusion** — what it checked and why it decided as it did — and is what the agent uses by default. A *thinking summary* is a **summarized** account of the model's **reasoning process** (Opus exposes no verbatim chain of thought in v1); the agent pulls one only when a user asks how a conclusion was reached.
 * **Chat Starters** (Priority: P0)
-  * After delivering the critique report, display four static starter prompts as clickable chips above the chat input:
-    1. "How did you determine this verdict?"
-    2. "Explain a finding in more detail."
-    3. "Help me resolve a finding."
-    4. "How do I communicate about this result?"
-  * Starter 4 is result-level on purpose: it covers communicating the overall outcome to stakeholders — most importantly a **Walk Away** verdict, which no longer ships with a pre-generated stakeholder statement (PRD 3). It is always available, not a Walk-Away-only affordance; the agent may ask whether the user means the whole result or a specific finding.
-  * Starters 2 and 3 should prompt the user to specify which finding they want more information on after selection.
+  * After delivering the critique report, display two static starter prompts as clickable chips above the chat input:
+    1. "Where should I focus first?"
+    2. "How do I communicate about this result?"
+  * Both starters are result-level on purpose, and neither requires a "which finding?" clarifying turn. Starter 1 asks the agent to prioritize across the report's findings — which to address first and why — the judgment the agent adds over the deterministic severity sort. Starter 2 covers communicating the overall outcome to stakeholders — most importantly a **Walk Away** verdict, which does not ship with a pre-generated stakeholder statement (PRD 3). It is always available, not a Walk-Away-only affordance; the agent may ask whether the user means the whole result or a specific finding.
+  * **Per-finding entry point** — the "Chat about this finding" button on each finding card (PRD 10 owns the control) auto-submits a templated prompt of the form: *"The user would like to know more about this finding: [category] ([severity]) — [explanation]. Your response should include remediation steps."* The injected prompt carries the finding's category, severity, and explanation text — enough for the agent, which already grounds on the full report, to anchor the exact finding — rather than pasting the card's full evidence/next-step content.
+  * There is no verdict-explanation starter: the verdict is deterministic (PRD 3) and the report summary explains it with templated subtext (PRD 10) — a chat round-trip to restate a fixed rule adds latency and undermines trust in its determinism. If a user asks anyway, the agent answers from the report context like any other question.
   * Clicking a starter populates and auto-submits the prompt.
   * Starters collapse after the first user message.
-  * Logged to `chat_log` with `role = starter` for analytics.
+  * Logged to `chat_log` with `role = starter` for analytics — starter chips and "Chat about this finding" submissions alike (both are canned user turns).
 * **Response Generation** (Priority: P0)
   * Each user turn triggers a Claude Sonnet 4.6 API call — occasionally a short tool loop when a thinking summary is fetched (see **Thinking-Summary Retrieval**). The request is ordered as a **stable cacheable prefix** — system prompt, then the session context block (context reviewer output + the 7 critique reviewer reasoning summaries + the assembled report: `critique_log` report-level fields + `reviewer_log` findings) — followed by the **volatile suffix**: prior `chat_log` turns for multi-turn coherence, then the new user message. The `cache_control` breakpoint sits at the end of the session context block; nothing volatile (timestamps, IDs, per-turn content) may appear before it, or the cache is invalidated. See **Prompt Caching**.
   * Answers must be grounded in the session context. Never fabricate findings, severity ratings, or issues reviewers didn't identify.
@@ -107,7 +106,7 @@ The chat agent is the Phase 3 follow-up handler in Circuit's three-phase interac
 
 **Entry Point & First-Time Experience**
 
-The follow-up input appears below the critique report after delivery, labeled "Ask about this review" (not "Ask anything"). All users see starter prompts. No separate onboarding — labeling makes the purpose self-evident.
+The follow-up input appears alongside the critique report after delivery — in the sticky chat column on desktop, below the report on narrow screens (PRD 10 owns the layout) — labeled "Ask about this review" (not "Ask anything"). All users see starter prompts. No separate onboarding — labeling makes the purpose self-evident.
 
 **Core Experience**
 
