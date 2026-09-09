@@ -4,17 +4,21 @@
     "type": "split",
     "children": [
       {
-        "id": "b538d5267af58abc",
+        "id": "19170b52de1e39fc",
         "type": "tabs",
         "children": [
           {
-            "id": "d4a3f58723c8ce45",
+            "id": "c5d702846d7138bd",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "v1/prd6_computation_reviewers.md",
+                "mode": "source",
+                "source": false
+              },
               "icon": "lucide-file",
-              "title": "New tab"
+              "title": "prd6_computation_reviewers"
             }
           }
         ]
@@ -37,7 +41,9 @@
               "type": "file-explorer",
               "state": {
                 "sortOrder": "alphabetical",
-                "autoReveal": false
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
               },
               "icon": "lucide-folder-closed",
               "title": "Files"
@@ -49,7 +55,7 @@
             "state": {
               "type": "search",
               "state": {
-                "query": "",
+                "query": "\"The full rule is settled\"",
                 "matchingCase": false,
                 "explainSearch": false,
                 "collapseAll": false,
@@ -90,6 +96,7 @@
             "state": {
               "type": "backlink",
               "state": {
+                "file": "v1/prd6_computation_reviewers.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -108,6 +115,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
+                "file": "v1/prd6_computation_reviewers.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -150,6 +158,7 @@
             "state": {
               "type": "outline",
               "state": {
+                "file": "v1/prd6_computation_reviewers.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -176,6 +185,18 @@
       "bases:Create new base": false
     }
   },
-  "active": "d4a3f58723c8ce45",
-  "lastOpenFiles": []
+  "active": "c5d702846d7138bd",
+  "lastOpenFiles": [
+    "v1/prd5_prose_reviewers.md",
+    "v1/prd3_report_output_format_severity_taxonomy.md",
+    "scripts/team/verify-agent-output.sh",
+    "v1/prd7_eval_framework_ground_truth_corpus.md",
+    "v1/prd6_computation_reviewers.md",
+    "v1/prd4b_chat_agent.md",
+    "v1/prd4a_context_reviewer.md",
+    "scripts/team/slack-post.sh",
+    "scripts/team",
+    "scripts",
+    "v1/prd4_async_agent_dispatch_layer.md"
+  ]
 }
