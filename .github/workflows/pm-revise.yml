@@ -109,7 +109,7 @@ jobs:
           # to background, and a run that stops to "wait for the result" ends
           # with nothing done. See circuit's docs/team/ops.md.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
-          claude_args: --model claude-sonnet-5 --effort xhigh --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
+          claude_args: --model claude-sonnet-5 --effort high --max-turns 60 --disallowedTools "Bash(curl *)" "Monitor" --permission-mode bypassPermissions
           prompt: |
             You are the product manager responding to Nicky's review on
             circuit-prds PR #${{ steps.pr.outputs.number }}. Read
