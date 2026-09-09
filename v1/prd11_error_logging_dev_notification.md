@@ -2,7 +2,7 @@
 
 #### tl;dr
 
-PRD 11 defines how Circuit surfaces system-level failures to a developer in near-real-time during v1 operation. The dispatcher (PRD 4) already *emits* failure signals — it writes a terminal `status` (`timeout`, `schema_error`, `api_error`, or `partial_failure`) to `context_log` / `reviewer_log` / `critique_log` after a reviewer exhausts its retry budget. Today those rows just sit in Postgres until someone runs a query. At v1 scale (one operator, 50–200 users), that is too quiet: a misconfigured prompt, an expired API key, or a model-version regression could degrade every review for hours before anyone notices. PRD 11 adds a thin notification layer on top of the existing logging schema — an in-process notifier the dispatcher calls at the moment it logs a terminal failure — that pushes an alert to the developer with enough context to triage, while throttling to avoid alert fatigue. This is an *operational observability* PRD, not a schema or product-UX PRD.
+PRD 11 defines how Circuit surfaces system-level failures to a developer in near-real-time during v1 operation. The dispatcher (PRD 4) already *emits* failure signals — it writes a terminal `status` (`timeout`, `schema_error`, `api_error`, `partial_failure`, or the all-reviewers-failed `failed`) to `context_log` / `reviewer_log` / `critique_log` after a reviewer exhausts its retry budget. Today those rows just sit in Postgres until someone runs a query. At v1 scale (one operator, 50–200 users), that is too quiet: a misconfigured prompt, an expired API key, or a model-version regression could degrade every review for hours before anyone notices. PRD 11 adds a thin notification layer on top of the existing logging schema — an in-process notifier the dispatcher calls at the moment it logs a terminal failure — that pushes an alert to the developer with enough context to triage, while throttling to avoid alert fatigue. This is an *operational observability* PRD, not a schema or product-UX PRD.
 
 ------
 #### Goals
@@ -47,6 +47,7 @@ PRD 11 defines how Circuit surfaces system-level failures to a developer in near
     * `reviewer_log.status` ∈ { `timeout`, `schema_error`, `api_error` } — a critique reviewer failed to produce a valid result.
     * `context_log.status` ∈ { `timeout`, `schema_error`, `api_error` } — the context reviewer itself failed to *run* (distinct from a successful rejection).
     * `critique_log.status` = `partial_failure` — the assembled report shipped with ≥1 category unavailable.
+    * `critique_log.status` = `failed` — every critique reviewer failed on one submission; no report was delivered. This is the durable marker of the submission-fatal all-reviewers-failed case (the dispatcher writes it at the moment it emits the review-failed event).
   * **Explicit non-errors (never alert):**
     * `reviewer_log.status = no_findings` — a healthy result; the reviewer ran and found nothing.
     * `reviewer_log.status = inconclusive` — a healthy non-error (PRD 3 / PRD 9): the reviewer ran but could not assess the category for lack of information. Like `no_findings`, it is a normal outcome and must never page the operator.
@@ -54,7 +55,7 @@ PRD 11 defines how Circuit surfaces system-level failures to a developer in near
     * Gate 1 structural rejections (PRD 2) and per-user rate-limit responses (PRD 8) — expected, user-driven outcomes.
 * **Severity Tiers** (Priority: P0)
   * **Single-reviewer failure** — one critique category failed on one submission (report still delivered, `partial_failure`). Normal-priority alert, subject to throttling.
-  * **Submission-fatal failure** — the context reviewer failed to run (no review possible), or *all* critique reviewers failed on one submission. High-priority alert, exempt from throttling (always delivered).
+  * **Submission-fatal failure** — the context reviewer failed to run (no review possible), or *all* critique reviewers failed on one submission (`critique_log.status = failed`). High-priority alert, exempt from throttling (always delivered).
   * **Systemic failure** — the same reviewer category fails across multiple submissions within a short window, or the cross-reviewer error rate crosses a threshold (PRD 4 notes ~5% per-reviewer validation-failure as the "something is wrong" line). v1 starts with these recommended thresholds and calibrates them against real failure rates once live. High-priority alert; indicates a prompt, schema, key, or model-version problem rather than a transient blip. The classifier additionally treats `api_error` firing across all reviewers simultaneously as a distinct systemic signature — the Anthropic credential / model-version failure case (an expired key or a bad model version takes down every reviewer at once), which is the highest-value alert.
 * **Notification Emission** (Priority: P0)
   * The dispatcher invokes an in-process notifier hook at the point it writes a terminal failure `status`. This is a direct function call within the Fly.io backend process — not a separate poller or queue — so there is no added infrastructure and no detection lag.

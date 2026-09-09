@@ -227,7 +227,7 @@ critique_log (child — one row per submission that produces a report; holds **r
 | Column | Type | Description |
 | --- | --- | --- |
 | request_id | FK to submissions, PK | Parent submission (1:1 relationship) |
-| status | enum | in_progress, complete, partial_failure, abandoned, rate_limited |
+| status | enum | in_progress, complete, partial_failure, failed, rate_limited. failed = all critique reviewers failed (PRD 9 / PRD 11 submission-fatal) |
 | verdict | enum | usable, needs_revision, walk_away. Derived deterministically from aggregated findings (no separate verdict agent); walk_away when any finding is both critical severity and not_fixable = true (PRD 3). Null until aggregator finishes. |
 | finding_count | int | Null until aggregator finishes |
 | highest_severity | enum | critical, standard. Null until aggregator finishes. |
@@ -457,6 +457,7 @@ There are **two logically distinct SSE streams with two transports**, because th
 * SUPABASE_URL: Supabase API base URL.
 * SUPABASE_PUBLISHABLE_KEY: Used by frontend for public (client-side) Supabase calls (`sb_publishable_…` — Supabase's current key type, replacing the legacy `anon` key).
 * SUPABASE_SECRET_KEY: Used by backend for privileged Supabase API operations (auth administration per PRD 1, and server-side Supabase Storage uploads per PRD 9a — the backend uploads attachment bytes and report HTML directly from the Fly container to Storage; no browser-facing signed upload URL is issued, matching the component diagram) — not for ordinary Postgres reads/writes, which go direct over DATABASE_URL (`sb_secret_…`, replacing the legacy `service_role` key; it also rejects browser `User-Agent`s).
+* CORS_ALLOWED_ORIGINS (non-secret): comma-separated CORS origin allowlist. Defaults fail-closed to the production frontend origins (`https://getcircuit.app`, `https://www.getcircuit.app`); an empty value blocks all cross-origin callers rather than reopening to `*`. Only needs setting for cross-origin local dev (Vite dev server, `file://` test harness — see `backend/.env.example`); the prod SPA is served same-origin and needs no entry.
 * PROMPTLAYER_API_KEY: Eval/dev/CI only — used by the PRD 7 evaluation harness for reviewer-prompt versioning, corpus dataset access, and eval-run tracing. Not set in (and not required by) the production serving environment.
 * Any frontend variables needed for connecting UI to backend.
 
