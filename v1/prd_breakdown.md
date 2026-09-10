@@ -37,7 +37,7 @@ PRD 1: Authentication & Access Control
 
 PRD 2: Input Handling & Validation
 
-* Defines the three accepted input types: analysis text (paste), analysis report (.pdf, .docx, .rtf, .txt, and plain-text markup like .md), and figures (PNG/JPEG/GIF/WebP natively; HEIC/HEIF, SVG, TIFF, and BMP accepted in beta via server-side conversion). Formats outside these lists are rejected at Gate 1 with an honest "convert to …" message.
+* Defines the three accepted input types: analysis text (paste), analysis report (.pdf, .docx, .rtf, .txt, and plain-text markup like .md), and figures (PNG/JPEG/GIF/WebP only — the reviewer API's native vision formats; no server-side conversion). Formats outside these lists are rejected at Gate 1 with an honest "convert to …" message.
 * Explicit exclusions: raw data files, arbitrary unstructured prompts, code execution.
 * Specifies input size limits (by type/character count/file size) — lower priority.
 * Describes all error and validation feedback for users, and UX for rejected inputs.
@@ -47,7 +47,7 @@ PRD 3: Report Output Format & Severity Taxonomy
 
 * Defines the structured output schema for reviews, including:
   * Per-finding: error category, severity rating, plain-English explanation, supporting evidence, and next-step guidance (detailed remediation prompts on demand via the chat agent, PRD 4b). Each reviewer return also carries an emitted `reasoning_summary` field (internal only) — see PRD 3.
-* Report-level output: total finding count, highest severity present, overall verdict (displayed "Good to Go" / "Needs Revision" / "Walk Away"; stored enum `usable` / `needs_revision` / `walk_away`), verdict derivation logic (settled: Walk Away iff any Critical + Not Fixable finding; otherwise Needs Revision iff any Critical finding; otherwise Good to Go — Standard findings never move the verdict), and a single severity-sorted finding list spanning all categories (severity is the report's organizing principle; category is a per-finding badge — see PRD 3).
+* Report-level output: total finding count, highest severity present, overall verdict (displayed "Good to Go" / "Needs Revision" / "Walk Away"; stored enum `good_to_go` / `needs_revision` / `walk_away`), verdict derivation logic (settled: Walk Away iff any Critical + Not Fixable finding; otherwise Needs Revision iff any Critical finding; otherwise Good to Go — Standard findings never move the verdict), and a single severity-sorted finding list spanning all categories (severity is the report's organizing principle; category is a per-finding badge — see PRD 3).
 * Articulates definitions for each severity level for user understanding. Some severity categorizations will be technical, while others are more substantive. Nicky will provide SME for these categorizations.
 * Severity taxonomy is resolved to two levels — **Critical / Standard** (defined in PRD 3).
 * Dependency Note: These contracts are the basis for Reviewer and Engine PRDs.
