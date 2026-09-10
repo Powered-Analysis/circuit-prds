@@ -49,7 +49,7 @@ PRD 5 specifies the three prose-native critique reviewers shipping in v1: **Meas
 #### Functional Requirements
 
 * **Measurement Reviewer Scope** (Priority: P0) — audits the analysis's measurement *design*: operationalization (the definitional rulebook mapping a construct to quantifiable properties) and instrumentation (the specification or protocol that captures those properties as data). The design is evaluated on the four qualities of a good measure, each primarily through its plausible failure states (the canonical wording is the system prompt in `backend/app/reviewers/measurement.py`):
-  * **Specific** — inclusion/exclusion criteria and parameters leave no room for two independent analysts to pull materially different data from the stated specification; disparate, incomparable sources are not combined under one label.
+  * **Specific** — inclusion/exclusion criteria and parameters leave no room for two independent analysts to pull materially different data from the stated specification; disparate, incomparable sources are not combined under one label (including outcomes pooled across source studies or reports when the evidence basis is secondary, per PRD 4a).
   * **Accurate** — the instrument is free of systematic (non-ignorable) bias that tilts the data above or below the true construct. Random mean-zero noise is expressly not flagged.
   * **Reliable** — the instrument yields consistent readings when the construct hasn't changed, across time (test-retest) and across observers (inter-rater); discretion-heavy rubrics and ambiguous scoring rules are flagged.
   * **Feasible (realized)** — no silent gap between the stated design and what was executed: an unacknowledged proxy substitution or a mismatched grain (e.g., product-level design reported at category level) is flagged.
@@ -57,6 +57,7 @@ PRD 5 specifies the three prose-native critique reviewers shipping in v1: **Meas
   * Out of scope: DGP/sampling concerns — who enters the data (the DGP reviewer's domain). Measurement governs what the numbers mean once recorded, independent of how the sample was drawn.
 * **DGP (Data Generating Process) Reviewer Scope** (Priority: P0) — checks whether the sample supports the population conclusion. Failure modes:
   * **Non-representative sample**, **survivorship bias**, **self-selection**, **channel/source bias**, **cohort-cutoff bias**, **exclusion criteria that bias the conclusion**.
+  * **Source selection in secondary analyses** — when the evidence basis (PRD 4a `data_sources`) is the results of other analyses, the "sample" is the set of studies, reports, or published figures that were pooled; which were included and which left out (publication bias, cherry-picked benchmarks, a single dominant source) is the DGP question for that analysis.
   * Selection bias is multi-source by nature — a single analysis can contain multiple distinct selection issues. The reviewer must surface all distinct issues as separate findings (not a consolidated catch-all).
   * Out of scope: metric definition (Measurement) and causal claims (Causality).
 * **Causality Reviewer Scope** (Priority: P0) — checks whether causal claims are supported by appropriate evidence. Failure modes:

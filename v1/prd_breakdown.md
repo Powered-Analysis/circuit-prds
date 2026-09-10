@@ -74,7 +74,7 @@ PRD 4: Async Agent Dispatch Layer
 PRD 4a: Context Reviewer
 
 * Specifies the context reviewer — the first reviewer invoked by the dispatcher, before critique reviewers fan out.
-* Serves as the second validation gate (after PRD 2's structural validation): determines whether the submission is an analysis suitable for critique, or should be rejected.
+* Serves as the second validation gate (after PRD 2's structural validation): determines whether the submission is an analysis suitable for critique, or should be rejected. Gates on the presence of a data-grounded claim, not on its evidence basis: analyses of pre-aggregated, published, or pooled data (e.g., a meta-analysis) are accepted, and the evidence basis is extracted into `data_sources` for the PRD 5/6 reviewers to weigh.
 * Performs any one-time extraction (e.g., PDF parsing) so the 7 critique reviewers do not duplicate the work.
 * On acceptance: produces a dual-purpose structured output that is (a) passed as user-prompt context to each of the 7 critique reviewers and (b) the *sole* source of submission context for the Phase 3 chat agent (which never sees raw input). Domain, analysis type, and a structured context summary (research question, data sources, hypotheses, analytic methods, key findings) are all extracted (per PRD 4a / PRD 9).
 * On rejection: returns a structured rejection with a plain-English explanation to the user, preventing wasted tokens on critique reviewer calls.
@@ -100,7 +100,7 @@ PRD 5: Prose-Native Reviewer Specifications (Categories 1–3)
 
 PRD 6: Computation-Native Reviewer Specifications, v1 Treatment (Categories 4–7)
 
-* Covers reviewer implementation for Sample Size/Variance, Missing Data, Outliers, and Data Visualization in the absence of real computation (v1 = no data access).
+* Covers reviewer implementation for Sample Size/Variance, Missing Data, Outliers, and Data Visualization in the absence of real computation (v1 = no data access). When the evidence basis is aggregated or secondary (PRD 4a `data_sources`), these reviewers apply their failure modes at the level of the units the analyst handled and point what-to-check notes at sources the user can reach.
 * Resolved: these four reviewers are **not** labeled "preliminary" in v1 — instead a single flat report-level disclaimer plus limitation-aware reviewer prompts carry the v1 constraint (PRD 3 / PRD 6). Figure/image upload and the multimodal Data Visualization reviewer **ship in v1** (XC-7); the dispatcher fetches the figure bytes from Storage and passes them to the reviewer (Q6-4).
 * All reviewer findings must strictly conform to the output contract defined in PRD 3.
 * Each reviewer is an opaque async function conforming to the stable reviewer interface defined in PRD 4.
