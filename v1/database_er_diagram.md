@@ -92,7 +92,7 @@ erDiagram
     critique_log {
         uuid request_id PK,FK "1:1; only after fan-out; report-level data only (no final_report blob)"
         enum status "in_progress|complete|partial_failure|failed|rate_limited"
-        enum verdict "usable|needs_revision|walk_away; walk_away = any critical + not_fixable finding"
+        enum verdict "good_to_go|needs_revision|walk_away; walk_away = any critical + not_fixable finding"
         int finding_count
         enum highest_severity "critical|standard"
         timestamp report_return_time

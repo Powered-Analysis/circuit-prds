@@ -228,7 +228,7 @@ critique_log (child — one row per submission that produces a report; holds **r
 | --- | --- | --- |
 | request_id | FK to submissions, PK | Parent submission (1:1 relationship) |
 | status | enum | in_progress, complete, partial_failure, failed, rate_limited. failed = all critique reviewers failed (PRD 9 / PRD 11 submission-fatal) |
-| verdict | enum | usable, needs_revision, walk_away. Derived deterministically from aggregated findings (no separate verdict agent); walk_away when any finding is both critical severity and not_fixable = true (PRD 3). Null until aggregator finishes. |
+| verdict | enum | good_to_go, needs_revision, walk_away. Derived deterministically from aggregated findings (no separate verdict agent); walk_away when any finding is both critical severity and not_fixable = true (PRD 3). Null until aggregator finishes. |
 | finding_count | int | Null until aggregator finishes |
 | highest_severity | enum | critical, standard. Null until aggregator finishes. |
 | report_return_time | timestamp | Null until aggregator finishes |
@@ -294,7 +294,7 @@ reviewer_log (child — one row per *critique* reviewer per submission, written 
 | thinking_summary | text | Summarized model reasoning (Opus `thinking: {display: summarized}`); internal. A summary of the reasoning process, distinct from the conclusion-level reasoning_summary. Read on demand by the chat agent via a scoped retrieval tool (PRD 4b), not carried in the cached chat prefix. Null on failure. |
 | prompt_hash | text | sha256 of this reviewer's fully-assembled system prompt; content-addressed soft reference to prompts.prompt_hash (no hard FK). |
 | user_template_hash | text | sha256 of the deterministic user-message template; pairs with prompt_hash; soft reference to prompts. |
-| error_detail | text | Diagnostic info on error. Null on success. |
+| error_detail | text | Accumulated diagnostic info, never erased once written: null only if no attempt for this (request_id, category) ever failed. A retry-success or later clean re-run preserves the prior failure detail; successive failures append (separated by `---`) rather than overwrite. Diagnostic history is analytics data we keep. |
 | started_at | timestamp | Reviewer invocation time |
 | completed_at | timestamp | Reviewer completion time |
 | latency_ms | int | Wall time for this reviewer |
@@ -390,7 +390,7 @@ See PRD 9 for the complete retention policy, consent model, disclosure requireme
 Supabase Storage is used for figure uploads (images) and report uploads (documents) in v1.
 
 * Each uploaded file is tracked in the submission_attachments table (see Database section). The storage_url column links the DB row to the Storage file. This ensures every Storage file has a corresponding DB record, preventing orphaned files.
-* Accepted figure formats (per PRD 2): .png, .jpg/.jpeg, .gif, .webp (sent to the reviewer API's vision endpoint natively), plus .heic/.heif, .svg, .tiff/.tif, and .bmp (accepted in beta; transcoded server-side to a native format before the multimodal call). Other image formats (.avif, .ico, .cur, .dib) are rejected at Gate 1.
+* Accepted figure formats (per PRD 2): exactly the reviewer API's native vision formats — .png, .jpg/.jpeg, .gif, .webp. All other image formats (.heic/.heif, .svg, .tiff/.tif, .bmp, .avif, .ico, .cur, .dib) are rejected at Gate 1; there is no server-side transcoding, since a transcoded image's API-bound size is unknowable at upload time.
 * Accepted report formats (per PRD 2): .pdf (sent natively), .docx (text extracted server-side), .rtf (decoded server-side), .txt/.text, and markdown/lightweight markup that arrives as plain text (.md, .mdx, .markdown, .rst, .adoc, .asciidoc, .textile, .wiki). Legacy binary .doc and all other document formats (.odt, .pages, .wpd, .xps, .djvu, .tex, and the long tail) are rejected at Gate 1 with an honest "convert to PDF or .docx" message.
 * File size limits per PRD 2: max 5 attachments per submission, 10 MB per file (Q2-1 / Q2-2); analysis-text limit 50,000 characters.
 
@@ -430,7 +430,7 @@ There are **two logically distinct SSE streams with two transports**, because th
 | --- | --- | --- | --- |
 | `progress` | no | `{step:int (1–8), total:8, phase:"context"\|"critique", category:enum\|null, status:"complete"\|"timeout"\|"failed"}` | Step 1 = context reviewer; steps 2–8 = the 7 critique reviewers. UI advances the bar by 1/8 per event and stays category-agnostic. |
 | `context_rejected` | yes | `{rejection_type:enum, message:string}` | Phase-1 reject (PRD 4a). UI transitions straight to the error state; the bar does **not** animate to 100%. No chat channel opens. |
-| `report` | yes | `{session_id, request_id, verdict:"usable"\|"needs_revision"\|"walk_away", finding_count:int, highest_severity:"critical"\|"standard", unavailable_categories:[enum], report:{assembled per PRD 3 schema}, permalink:"/r/<request_id>"}` | Terminal success — **this event IS the streaming→report transition**: the client tears down the loading view, renders the report from this payload, **then** opens the chat session channel (Stream B). |
+| `report` | yes | `{session_id, request_id, verdict:"good_to_go"\|"needs_revision"\|"walk_away", finding_count:int, highest_severity:"critical"\|"standard", unavailable_categories:[enum], report:{assembled per PRD 3 schema}, permalink:"/r/<request_id>"}` | Terminal success — **this event IS the streaming→report transition**: the client tears down the loading view, renders the report from this payload, **then** opens the chat session channel (Stream B). |
 | `review_failed` | yes | `{message:string}` | Zero critique reviewers finished (Q4b-4). Deterministic message; no chat channel opens. |
 | `error` | yes | `{code:string, message:string}` | Server/stream failure. |
 

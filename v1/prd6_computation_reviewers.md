@@ -34,7 +34,7 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
 
 **User**
 
-* As a user, when my analysis says "we A/B tested with 25 users" and concludes the new variant is better, I want the Size and Variance reviewer to flag that the sample is likely too small and explain why.
+* As a user, when my analysis says "we A/B tested with 25 users" and definitively concludes the new variant is better with no quantified uncertainty, I want the Size and Variance reviewer to flag the undisclosed sampling uncertainty and explain why the conclusion overreaches what 25 users can support.
 * As a user, when my analysis excludes incomplete records or stays silent on data completeness, I want the Missing Data reviewer to flag the missingness concern with a verification prompt.
 * As a user, when my analysis says "we removed three outliers to clarify the trend," I want the Outliers reviewer to flag that the removal needs justification and offer defense/disclosure language.
 * As a user, when I upload a bar chart whose y-axis is truncated, I want the Data Visualization reviewer to flag the axis manipulation directly from the image.
@@ -49,13 +49,14 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
 -----
 #### Functional Requirements
 
-* **Size and Variance Scope** (Priority: P0) — checks whether the analysis acknowledges or implies inadequate sample size or variance. Failure modes:
-  * **Tiny stated sample** (n = 12, "we surveyed 25 users") for inferential claims.
-  * **Unstated sample size with high-confidence claims** ("we can be confident", "this clearly shows") — yellow flag for under-powered analysis.
-  * **High-variance signal without variance disclosure** (effect sizes quoted without CIs or stability).
-  * **Sub-segment claims from small slices** (narrow segment of a larger sample).
-  * **Period comparison with insufficient time** (one week of week-over-week).
-  * **Cannot verify from text alone:** can't compute power without effect size, baseline variance, and inferential test — state this limitation and point the user to check it against the data.
+* **Size and Variance Scope** (Priority: P0) — checks whether the analysis explicitly discloses, quantifies, and accurately interprets sampling uncertainty and sample size. Sample size and variance are treated as immutable properties of an existing dataset: the reviewer judges whether uncertainty is honestly disclosed and reasoned about, not whether the sample was "adequate" (no power/MDE assessment). Failure modes:
+  * **Point estimate without quantified uncertainty** — any estimate in prose, tables, or figures not bound to a CI, credible interval, margin of error, or standard error. One finding per analysis for this mode, which may cite multiple instances.
+  * **Unstated or grain-mismatched sample size** — overall N not reported, or the reported N is at the wrong unit of analysis for the estimand (e.g., pageviews counted where the claim operates at the unique-visitor level).
+  * **Sub-segment claims without subgroup disclosure** — data sliced into subsets, cohorts, or interaction terms without the subgroup's own N and uncertainty bounds; definitive conclusions from small slices without acknowledging precision degradation.
+  * **"Evidence of absence" fallacy** — treating a non-significant result or a CI spanning the null as proof of no effect or of group equivalence, rather than failure to detect a difference.
+  * **Graded significance language** — treating statistical significance as a spectrum ("marginally significant", "trending toward significance", "highly significant") rather than a binary threshold condition.
+  * **Confidence-interval-overlap fallacy** — concluding two estimates do or don't differ from CI overlap alone without a formal test (overlapping CIs are inconclusive; non-overlapping CIs do establish a difference).
+  * **Cannot verify from text alone:** can't recompute standard errors or intervals without the data — state this limitation and point the user to check it against the data.
 * **Missing Data Scope** (Priority: P0) — checks whether missing data is mishandled or unacknowledged. Failure modes:
   * **Listwise deletion without justification** of MCAR/MAR/MNAR.
   * **Imputation without method or impact disclosure.**
@@ -96,12 +97,12 @@ PRD 6 specifies the four *computation-native* critique reviewers shipping in Cir
   * `reasoning_summary` (reviewer-level, not per-finding) — a required, non-empty emitted field (per PRD 3); explicit about the v1 confidence ceiling (what could be verified with data vs. what was flagged from text). Read by the chat agent in Phase 3.
 * **Severity Calibration** (Priority: P0) — severity is graded by the consequence for the conclusion under the shared **Finding Severity** framework in the common prompt preamble (interpretive error, decision reversal, epistemic vacuum, no evaluable counterfactual — see PRD 5 §Severity Calibration for the criteria); the domain anchors below name each reviewer's domain-specific Critical/Standard cases and are read together with that shared list.
   * **Critical** — would invalidate the core conclusion if confirmed.
-    * *Size and Variance:* high-confidence quantitative claim driving a strategic decision from a very small sample (e.g., n = 10).
+    * *Size and Variance:* high-confidence quantitative claim driving a strategic decision with no quantified uncertainty from a very small sample or subgroup (e.g., n = 10), or a decision-driving conclusion resting on the evidence-of-absence or CI-overlap fallacy.
     * *Missing Data:* large share of records acknowledged missing/excluded and conclusion is sensitive to that exclusion.
     * *Outliers:* outlier removal explicitly drives the conclusion ("removing top 5% reveals a clear trend") without justification.
     * *Data Visualization:* chart visually misrepresents data in a way that flips or substantially exaggerates the conclusion (y-axis manipulation on a key chart driving the recommendation).
   * **Standard** — meaningful uncertainty or methodological/best-practice weakness.
-    * *Size and Variance:* moderate sample but narrow segment; missing disclosure on low-stakes claim.
+    * *Size and Variance:* subgroup estimate missing its own N or bounds; missing uncertainty disclosure on a low-stakes claim; graded significance language.
     * *Missing Data:* listwise deletion mentioned without quantification; data type that typically has missingness but it's unflagged.
     * *Outliers:* capping/winsorizing without threshold detail; means cited without distribution shape on a low-stakes claim.
     * *Data Visualization:* non-zero y-axis where the underlying difference is genuine; structurally fine chart where a better type exists.

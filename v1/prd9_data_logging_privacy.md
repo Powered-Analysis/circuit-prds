@@ -77,7 +77,7 @@ The raw pasted/typed text is **not** stored on `submissions` — it lives on its
 | --- | --- | --- |
 | `request_id` | FK to submissions, PK | Foreign key + primary key (1:1 with parent submission). |
 | `status` | enum | `in_progress` \| `complete` \| `partial_failure` \| `failed` \| `rate_limited`. `failed` is the terminal status the dispatcher writes when **all** critique reviewers fail on a submission (PRD 11's submission-fatal case) — distinct from `partial_failure`, where a report still ships with ≥1 category unavailable. |
-| `verdict` | enum | `usable` \| `needs_revision` \| `walk_away`. Derived deterministically from the aggregated findings (no separate verdict agent); `walk_away` is set when any finding is both `critical` severity and `not_fixable = true` (PRD 3 / PRD 4). Null until aggregator finishes. |
+| `verdict` | enum | `good_to_go` \| `needs_revision` \| `walk_away`. Derived deterministically from the aggregated findings (no separate verdict agent); `walk_away` is set when any finding is both `critical` severity and `not_fixable = true` (PRD 3 / PRD 4). Null until aggregator finishes. |
 | `finding_count` | int | Total findings in the report. Null until aggregator finishes. |
 | `highest_severity` | enum | `critical` \| `standard`. Null until aggregator finishes. |
 | `report_return_time` | timestamp | When the completed report was delivered. Null until aggregator finishes. |
