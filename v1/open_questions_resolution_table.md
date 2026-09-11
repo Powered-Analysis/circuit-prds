@@ -45,7 +45,7 @@ Also applies: the recall-target question lives in **Q7-2**; **XC-12** (thinking-
 
 | ID | Question | Context & Implications | Answer / Decision |
 | --- | --- | --- | --- |
-| Q5-1 | **Failure-mode prioritization per category** — which listed failure modes are realistically detectable from text alone at v1 reliability? | Needs Nicky's SME review; the failure-mode lists in PRD 5 are first cuts. Include domain-specific edge cases (e.g., legitimate clinical exclusion criteria that look like selection bias) — likely v2 calibration. | This relies on a tuning/validation corpus. Defer for later. |
+| Q5-1 | **Failure-mode prioritization per category** — which listed failure modes are realistically detectable from text alone at v1 reliability? | Needs Nicky's SME review; the failure-mode lists in PRD 5 are first cuts. Include domain-specific edge cases (e.g., legitimate clinical exclusion criteria that look like a DGP finding) — likely v2 calibration. | This relies on a tuning/validation corpus. Defer for later. |
 | Q5-5 | **Per-reviewer token-cost budget.** | Unknown until first prompt drafts are sized (Data Visualization in PRD 6 will be the largest line item due to image tokens). Establish budgets after initial drafts. | We are choosing to defer this open question for now. |
 | Q5-7 | **Reverse-causality / selection-on-outcome detection reliability** — keep in v1 or defer specific failure modes to v2? | These modes may have poor text-only precision against the corpus; may need to defer if eval shows weakness. | This relies on a tuning/validation corpus. Defer for later. |
 
