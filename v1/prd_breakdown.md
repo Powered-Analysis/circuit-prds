@@ -76,7 +76,7 @@ PRD 4a: Context Reviewer
 * Specifies the context reviewer — the first reviewer invoked by the dispatcher, before critique reviewers fan out.
 * Serves as the second validation gate (after PRD 2's structural validation): determines whether the submission is an analysis suitable for critique, or should be rejected.
 * Performs any one-time extraction (e.g., PDF parsing) so the 7 critique reviewers do not duplicate the work.
-* On acceptance: produces a dual-purpose structured output that is (a) passed as user-prompt context to each of the 7 critique reviewers and (b) the *sole* source of submission context for the Phase 3 chat agent (which never sees raw input). Domain, analysis type, and a structured context summary (research question, data sources, hypotheses, analytic methods, key findings) are all extracted (per PRD 4a / PRD 9).
+* On acceptance: produces a dual-purpose structured output that is (a) passed as user-prompt context to each of the 7 critique reviewers and (b) the *sole* source of submission context for the Phase 3 chat agent (which never sees raw input). Domain, analysis type, and a structured context summary (research question, data sources, hypotheses, analytic methods, key findings) are all extracted (per PRD 4a / PRD 9). The accept path may also carry non-blocking `review_notices` (v1: `english_portion_only`, when a mixed-language submission was accepted on the strength of its English portion and only that portion reviewed), which PRD 10 renders at the top of the report from canonical copy.
 * On rejection: returns a structured rejection with a plain-English explanation to the user, preventing wasted tokens on critique reviewer calls.
 * Includes prompt design, acceptance/rejection criteria, output schema, and edge case handling.
 * Dependency Note: PRD 4a is a prerequisite for the critique fan-out. The context reviewer must be specified and functional before PRDs 5 and 6 can be integration-tested, since it gates whether reviewers are invoked at all.
@@ -150,7 +150,7 @@ PRD 10: Web Application & User Experience
 * Merges submission interface and report display into one continuous product flow.
 * Submission: input interface, submit action, and loading/streaming state.
 * Error handling: input validation errors (Gate 1), context reviewer rejections (Gate 2), server errors, rate-limit state.
-* Findings/Report UI: per-finding rendering, group and sort by severity, clear explanation plus next-step guidance, results summary (verdict, count, highest severity), and distinct "walk away" outcome framing.
+* Findings/Report UI: per-finding rendering, group and sort by severity, clear explanation plus next-step guidance, results summary (verdict, count, highest severity), distinct "walk away" outcome framing, and the non-blocking review notice shown when the context reviewer reviewed only the English portion of a mixed-language submission (PRD 4a `review_notices`).
 * Note on consolidation: This unified PRD ensures no coordination overhead between the two most coupled user-facing surfaces.
 * Follow-up conversation interface: after the initial report is displayed, the user can submit follow-up questions to the chat agent. The UX must make clear that follow-up responses draw on the original review context, not a new analysis.
 * Web interface stack: Vite + React + TypeScript + Tailwind (see PRD 10, Technical Considerations)

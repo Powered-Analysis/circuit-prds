@@ -69,7 +69,7 @@ Circuit v1 accepts three input types — analysis text (pasted into a text box),
   * Errors render inline; submission content remains available to edit and resubmit.
 * **Two-Stage Gatekeeping** (Priority: P0)
   * Stage 1 (this PRD): server-side validation of size, type, and structure. Pass → forward to context reviewer.
-  * Stage 2 (PRD 4a): context reviewer confirms the submission is an analysis Circuit can critique. Pass → reviewers; fail → inline rejection. Non-English submissions are rejected here via the context reviewer's `not_english` path. This ordering prevents wasted reviewer tokens on out-of-scope content.
+  * Stage 2 (PRD 4a): context reviewer confirms the submission is an analysis Circuit can critique. Pass → reviewers; fail → inline rejection. Submissions with essentially no English content are rejected here via the context reviewer's `not_english` path; a mixed-language submission that still contains a usable English analysis passes, with only the English portion reviewed and a non-blocking notice on the report saying so (PRD 4a `review_notices`). This ordering prevents wasted reviewer tokens on out-of-scope content.
 
 -----
 #### User Experience
