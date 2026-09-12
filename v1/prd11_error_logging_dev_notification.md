@@ -52,6 +52,7 @@ PRD 11 defines how Circuit surfaces system-level failures to a developer in near
     * `reviewer_log.status = no_findings` — a healthy result; the reviewer ran and found nothing.
     * `reviewer_log.status = inconclusive` — a healthy non-error (PRD 3 / PRD 9): the reviewer ran but could not assess the category for lack of information. Like `no_findings`, it is a normal outcome and must never page the operator.
     * `context_log.context_approved = False` with `status = success` — a *correct gate rejection*, not a failure (PRD 9 calls this out explicitly).
+    * `context_log.status = extraction_error` — a Gate-1-accepted attachment's bytes could not be parsed server-side (corrupt/unreadable .docx or .rtf). User-supplied bad input, not a system failure: the user receives the honest review-failed error and can resubmit, and the operator is never paged.
     * Gate 1 structural rejections (PRD 2) and per-user rate-limit responses (PRD 8) — expected, user-driven outcomes.
 * **Severity Tiers** (Priority: P0)
   * **Single-reviewer failure** — one critique category failed on one submission (report still delivered, `partial_failure`). Normal-priority alert, subject to throttling.
