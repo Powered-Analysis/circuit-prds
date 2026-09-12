@@ -78,7 +78,7 @@ erDiagram
         jsonb extracted_context "5 fields per PRD 4a"
         text reasoning_summary "emitted output field; chat agent's sole submission context"
         text thinking_summary "summarized reasoning process; internal (PRD9)"
-        enum status "success|timeout|schema_error|api_error"
+        enum status "success|timeout|schema_error|api_error|extraction_error"
         text error_detail
         timestamp started_at
         timestamp completed_at

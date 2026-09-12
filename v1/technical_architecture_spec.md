@@ -255,7 +255,7 @@ context_log (child — one row per submission that reaches the context reviewer;
 | thinking_summary | text | Summarized model reasoning for the context reviewer (Opus `thinking: {display: summarized}`); internal, distinct from the conclusion-level reasoning_summary. Null on failure. |
 | prompt_hash | text | sha256 of the context reviewer's fully-assembled system prompt; content-addressed soft reference to prompts.prompt_hash (no hard FK). |
 | user_template_hash | text | sha256 of the deterministic user-message template; pairs with prompt_hash; soft reference to prompts. |
-| status | enum | success, timeout, schema_error, api_error. A context-reviewer *rejection* is status = success, context_approved = False — not a failure. |
+| status | enum | success, timeout, schema_error, api_error, extraction_error. A context-reviewer *rejection* is status = success, context_approved = False — not a failure. extraction_error = a Gate-1-accepted attachment's bytes could not be parsed server-side (corrupt/unreadable .docx or .rtf); the reviewer is not invoked, the submission ends with the honest review-failed error rather than a spurious content rejection (PRD 2 honest gating), and it never pages the operator (PRD 11). |
 | error_detail | text | Diagnostic info on reviewer failure. Null on success. |
 | started_at | timestamp | Reviewer invocation time |
 | completed_at | timestamp | Reviewer completion time |
