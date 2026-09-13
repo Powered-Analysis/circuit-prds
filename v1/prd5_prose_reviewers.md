@@ -70,6 +70,7 @@ PRD 5 specifies the three prose-native critique reviewers shipping in v1: **Meas
 * **Per-Finding Output Conformance** (Priority: P0) — every finding must match the PRD 3 per-finding schema:
   * `error_category` — `measurement` | `dgp` | `causality`. Reviewer must populate its own category.
   * `severity` — `critical` | `standard` per PRD 3 taxonomy (see Severity Calibration below).
+  * `title` — reviewer-generated short label per PRD 3: a plain-language noun phrase (aim for ≤ ~8 words) naming the specific problem; the finding's unique handle when category + severity repeats. User-facing.
   * `remediation_outlook` — a short, free-form, plain-language read on how hard the finding is to fix, from trivial to "cannot be remedied through ordinary revision." Replaces the former Friction enum; user-facing.
   * `not_fixable` (boolean) — `true` only when the finding is fundamentally unresolvable through ordinary revision (see Unfixability Calibration below). Defaults `false`. A finding that is both `critical` and `not_fixable` is what drives a report-level Walk Away verdict (PRD 3), so set it precisely and sparingly.
   * `evidence` — direct quote preferred over paraphrase.
