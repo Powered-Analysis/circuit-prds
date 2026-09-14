@@ -137,9 +137,10 @@ erDiagram
         uuid request_id FK "FK to submissions"
         int turn_index "0-indexed"
         enum role "user | assistant | starter"
-        text content
+        text content "nulled at scrub/deletion"
         int cache_read_tokens "assistant turns only"
         int cache_write_tokens "assistant turns only"
+        text prompt_hash "chat system-prompt hash; assistant turns only"
         timestamp created_at
     }
 

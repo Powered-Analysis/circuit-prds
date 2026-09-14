@@ -230,7 +230,7 @@ critique_log (child — one row per submission that produces a report; holds **r
 | status | enum | in_progress, complete, partial_failure, failed, rate_limited. failed = all critique reviewers failed (PRD 9 / PRD 11 submission-fatal) |
 | verdict | enum | good_to_go, needs_revision, walk_away. Derived deterministically from aggregated findings (no separate verdict agent); walk_away when any finding is both critical severity and not_fixable = true (PRD 3). Null until aggregator finishes. |
 | finding_count | int | Null until aggregator finishes |
-| highest_severity | enum | critical, standard. Null until aggregator finishes. |
+| highest_severity | enum | critical, standard. Null until aggregator finishes, and stays null on a zero-finding report. |
 | report_return_time | timestamp | Null until aggregator finishes |
 | latency_ms_token | int | Wall time from submission to first streamed token (ms). Null until first reviewer returns. |
 | latency_ms_total | int | Wall time from submission to full report delivery (ms). Null until aggregator finishes. |
@@ -376,7 +376,7 @@ Retention actions by table at the 90-day scrub:
 * submission_attachments — Storage files deleted from Supabase Storage; storage_url and original_filename set to NULL (a user-chosen filename can itself be identifying). Non-identifying metadata preserved (size_bytes, mime_type, attachment_type, position, validation_status, timestamps). All attachments reach this scrub at the 90-day mark; v1 has no earlier opt-out cleanup (Q9-9).
 * reviewer_log — findings, reasoning_summary, and thinking_summary set to NULL (the written feedback, including evidence quotes; unconditional, Q9-11 retired). status, latency, token counts, prompt_hash, user_template_hash, and error_detail preserved (technical diagnostics). Severity-level aggregates survive on critique_log.
 * user_feedback — Preserved as-is. Votes and indices only; non-identifying.
-* chat_log — Deletion. All rows past the 90-day window are deleted. Follow-up conversations carry higher privacy risk and lower long-term trend value.
+* chat_log — content set to NULL (the conversation text; users may share sensitive context in conversation). turn_index, role, cache_read_tokens, cache_write_tokens, prompt_hash, and created_at preserved (per-turn cost and conversation-shape metadata) — the same null-and-preserve pattern as reviewer_log/context_log.
 * prompts — Preserved as-is; never scrubbed. Holds Circuit's own prompts, not user data.
 * Report HTML (Supabase Storage) — untouched by the scrub; removed only by full data/account deletion (Q9-1/Q9-2).
 
@@ -429,9 +429,9 @@ There are **two logically distinct SSE streams with two transports**, because th
 
 | Event | Terminal? | Payload | Notes |
 | --- | --- | --- | --- |
-| `progress` | no | `{step:int (1–8), total:8, phase:"context"\|"critique", category:enum\|null, status:"complete"\|"timeout"\|"failed"}` | Step 1 = context reviewer; steps 2–8 = the 7 critique reviewers. UI advances the bar by 1/8 per event and stays category-agnostic. |
+| `progress` | no | `{step:int (1–8), total:8, phase:"context"\|"critique", category:enum\|null, status:string}` | Step 1 = context reviewer (`category:null`, `status:"complete"\|"failed"`); steps 2–8 = the 7 critique reviewers, whose `status` carries the **raw reviewer status** (`success\|no_findings\|inconclusive\|timeout\|schema_error\|api_error`) rather than a collapsed complete/failed value. UI advances the bar by 1/8 per event and stays category-agnostic; the raw statuses exist for diagnostics and the report's per-category outcome states. |
 | `context_rejected` | yes | `{rejection_type:enum, message:string}` | Phase-1 reject (PRD 4a). UI transitions straight to the error state; the bar does **not** animate to 100%. No chat channel opens. |
-| `report` | yes | `{session_id, request_id, verdict:"good_to_go"\|"needs_revision"\|"walk_away", finding_count:int, highest_severity:"critical"\|"standard", unavailable_categories:[enum], review_notices:[enum], report:{assembled per PRD 3 schema}, permalink:"/r/<request_id>"}` | Terminal success — `review_notices` is the context reviewer's accept-path notice array (PRD 4a; empty in the common case), rendered by PRD 10 at the top of the report — **this event IS the streaming→report transition**: the client tears down the loading view, renders the report from this payload, **then** opens the chat session channel (Stream B). |
+| `report` | yes | `{session_id, request_id, verdict:"good_to_go"\|"needs_revision"\|"walk_away", finding_count:int, highest_severity:"critical"\|"standard"\|null, unavailable_categories:[{category:enum, reason:"timeout"\|"api_error"\|"schema_error"}], inconclusive_categories:[enum], review_notices:[enum], report:{assembled per PRD 3 schema}, permalink:"/r/<request_id>", disclaimer:string}` | Terminal success — `highest_severity` is `null` on a zero-finding report; `unavailable_categories` entries carry the failed category **and** its failure reason; `disclaimer` is the flat report-level raw-data disclaimer (PRD 3) — `review_notices` is the context reviewer's accept-path notice array (PRD 4a; empty in the common case), rendered by PRD 10 at the top of the report — **this event IS the streaming→report transition**: the client tears down the loading view, renders the report from this payload, **then** opens the chat session channel (Stream B). |
 | `review_failed` | yes | `{message:string}` | Zero critique reviewers finished (Q4b-4). Deterministic message; no chat channel opens. |
 | `error` | yes | `{code:string, message:string}` | Server/stream failure. |
 

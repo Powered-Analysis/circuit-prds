@@ -2,7 +2,7 @@
 
 #### tl;dr
 
-This PRD defines Circuit's rate limiting system and request lifecycle for critique submissions. Because access is open self-service signup (PRD 1), per-user rate limiting is the **primary** guardrail on Anthropic API cost in v1, not a secondary one. The backend enforces a daily cap (default 10 submissions/user, reset at 00:00 UTC) via a dedicated `rate_limits` table keyed by `user_id`, logs all attempts (accepted or rate-limited) to `critique_log`, and supports per-user operator overrides applied immediately via SQL. No group-level limits, rolling windows, or operator alerting in v1.
+This PRD defines Circuit's rate limiting system and request lifecycle for critique submissions. Because access is open self-service signup (PRD 1), per-user rate limiting is the **primary** guardrail on Anthropic API cost in v1, not a secondary one. The backend enforces a daily cap (default 10 submissions/user, reset at 00:00 UTC) via a dedicated `rate_limits` table keyed by `user_id`, logs every attempt's rate-check outcome (accepted or rate-limited) to `critique_log`, and supports per-user operator overrides applied immediately via SQL. No group-level limits, rolling windows, or operator alerting in v1.
 
 ------
 #### Goals
@@ -17,8 +17,7 @@ This PRD defines Circuit's rate limiting system and request lifecycle for critiq
 ##### User Goals
 
 * Know the daily cap up front (10 critiques/user, resets midnight UTC).
-* See a clear inline error when the cap is hit, with exact reset time in UTC and a countdown.
-* Appeal limits through the operator (no in-app request button in v1).
+* See a clear inline error when the cap is hit, with exact reset time in UTC and a countdown. The error does not direct the user anywhere — the operator-override path exists (see Operator Controls) but is deliberately not advertised in-product (no in-app request button, no "contact the operator" copy; §Core Experience is authoritative on the at-limit message).
 
 ##### Non-Goals
 
@@ -34,7 +33,7 @@ This PRD defines Circuit's rate limiting system and request lifecycle for critiq
 **User**
 
 * As a user, I want to see a clear inline error when I try to submit after hitting the daily cap, with the reset time in UTC and a countdown.
-* As a user, I want to see the live number of submissions I have remaining before reset ("X of 10 left; resets at midnight UTC in 4h 12m") so I can plan or request an override.
+* As a user, I want to see the live number of submissions I have remaining before reset ("X of 10 left; resets at midnight UTC in 4h 12m") so I can plan my remaining submissions.
 
 **Operator**
 
@@ -50,9 +49,9 @@ This PRD defines Circuit's rate limiting system and request lifecycle for critiq
   * Backend increments `daily_used` on every accepted submission.
   * Operators can update `daily_limit` for any user via SQL; new value applies immediately (UI reflects on reload/submit).
 * **Submission Handling** (Priority: P0)
-  * On each critique attempt the backend queries `rate_limits`. If `daily_used >= daily_limit`: reject, write a `critique_log` row with `status = rate_limited`, return the inline rate-limit error (reset time + countdown + support instructions). Otherwise increment and proceed.
-  * All submission attempts are logged to `critique_log` (`status = in_progress | complete | partial_failure | rate_limited`).
-  * Concurrent submissions (browser race, multiple tabs): only the first is accepted. Backend enforces the cap atomically across tabs/processes; all attempts captured in `critique_log`.
+  * On each critique attempt the backend queries `rate_limits`. If `daily_used >= daily_limit`: reject, write a `critique_log` row with `status = rate_limited`, return the inline rate-limit error (reset time + countdown; no operator/support directions — §Core Experience owns the copy). Otherwise increment and proceed.
+  * Every attempt's rate-check outcome is logged to `critique_log`: `rate_limited` on a block, `in_progress` at critique fan-out (later `complete | partial_failure | failed`) on an accept. Attempts rejected before fan-out record their outcome on their own tables instead — Gate 1 rejections on `submissions` (`rejection_type`/`rejection_message`), context-reviewer rejections on `context_log` — matching the tech spec's request lifecycle and PRD 9's write-path ordering.
+  * Concurrent submissions (browser race, multiple tabs): only the first is accepted. Backend enforces the cap atomically across tabs/processes; each losing attempt is captured as a `rate_limited` row in `critique_log`.
   * Submission rate limits apply per user per critique request. No separate limits for attachment uploads or chat agent turns.
 * **Request Lifecycle** (Priority: P0)
   * Each critique attempt is an atomic transaction: check → increment or block → write to `critique_log`. Transaction failure midway must leave counter and log row consistent.
