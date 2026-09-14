@@ -135,7 +135,7 @@ The follow-up input appears alongside the critique report after delivery — in 
 * Hallucination is the primary risk; the system prompt must aggressively ground the model in the provided context.
 * **Model choice — Sonnet 4.6, not the reviewers' model.** The chat agent is an explainer grounded in already-computed reasoning summaries; it does not need a top-tier reasoning model. Running it on Sonnet 4.6 cuts per-turn cost substantially versus an Opus-tier model while keeping plain-English quality more than adequate for VP/Director users. The critique reviewers' model is a separate decision (PRD 4 Outstanding Questions).
 * **Prompt caching is the primary cost lever** (expected prefix size 8–15K tokens). With the 1-hour TTL, virtually all real return gaps land inside the window, so idle resumptions are cache reads (~0.1× input), not re-writes. A timeout was considered and rejected for this: the cache TTL is fixed regardless of session policy, so a timeout would not preserve the cache — it would only deny the user the (cheap, cached) follow-up. The only residual idle cost is a single cache re-write if a user returns after more than an hour, which is minor and bounded.
-* No additional PII created beyond `chat_log` rows. Users may share sensitive context in questions — this is one reason `chat_log` rows are deleted (not anonymized) at 90 days per PRD 9.
+* No additional PII created beyond `chat_log` rows. Users may share sensitive context in questions — this is one reason `chat_log.content` is permanently nulled (not anonymized) at the 90-day scrub per PRD 9; only non-identifying per-turn metadata (turn/role/cache-token counts) survives.
 * Container restart loses in-memory context. v2 may reconstruct from DB; v1 accepts session loss.
 
 -----

@@ -175,6 +175,7 @@ Decoding config (`model`, `effort`, `thinking_display`, `max_tokens`, `output_sc
 | `content` | text | Message content for this turn. |
 | `cache_read_tokens` | int | Anthropic prompt-cache read tokens (assistant turns only). Null for user turns. With the chat agent's 1-hour cache TTL (PRD 4b), reads should dominate after the first turn. |
 | `cache_write_tokens` | int | Anthropic prompt-cache write tokens (assistant turns only). Null for user turns. Expected to be nonzero on the first turn (prefix write) and on a rare post-1-hour-idle re-write. |
+| `prompt_hash` | text | `sha256(system_prompt)[:12]` of the chat agent's system prompt for this turn (assistant turns only; null for user/starter turns). Same self-versioning convention as `reviewer_log.prompt_hash`. |
 | `created_at` | timestamp | Turn timestamp. |
 
 **user_feedback** (Priority: P1) — child, one row per thumbs up/down a user leaves on an individual finding (Q3-2). Voting is for findings only — chat messages carry no voting control (decided on PR circuit#116, superseding the earlier Q4b-5 direction). Findings have no unique identifier (they live as a variable-length array in `reviewer_log.findings`), so finding feedback is keyed by `(request_id, reviewer_category, finding_index)`. A user may change a vote, so each target has at most one row (upsert) and `updated_at` tracks the last change.
@@ -260,7 +261,7 @@ Uniqueness: `(request_id, target_type, reviewer_category, finding_index)`, so a 
   * **context_log** — null `extracted_context`, `reasoning_summary`, and `thinking_summary` (all class 1: generated content that quotes or paraphrases the submission — deletion is unconditional; the earlier Q9-11 "sample and maybe preserve" rule is retired). Preserve `analysis_domain` / `analysis_type` / `review_notices` (coarse categorical labels, class 3) and all execution metadata.
   * **reviewer_log** — null `findings`, `reasoning_summary`, and `thinking_summary` (class 1: the written feedback, including evidence quotes; unconditional, Q9-11 retired). Preserve `status`, latency, token counts, `prompt_hash`, `user_template_hash`, and `error_detail` (technical diagnostics, class 3). Severity-level aggregates survive on `critique_log`.
   * **critique_log** — preserve in full: this table *is* the indefinitely-retained summary record (verdict, `finding_count`, `highest_severity`, timing).
-  * **chat_log** — **delete** rows past the 90-day window (class 1; users may share sensitive context in conversation).
+  * **chat_log** — null `content` (class 1: the conversation text; users may share sensitive context in conversation). Preserve `turn_index`, `role`, `cache_read_tokens`, `cache_write_tokens`, `prompt_hash`, and `created_at` (per-turn cost and conversation-shape metadata, class 3) — the same null-and-preserve pattern as `reviewer_log`/`context_log`.
   * **user_feedback** — preserve in full (votes and indices only; non-identifying, class 3).
   * **prompts** — exempt; **preserved as-is, never scrubbed** (Circuit's own prompts, not user data).
   * **Report HTML (Supabase Storage)** — untouched by the scrub (class 2; removed only by full data/account deletion).
