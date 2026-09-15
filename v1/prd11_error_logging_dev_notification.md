@@ -100,6 +100,7 @@ The operator configures the notification channel at setup — a Slack incoming w
 -----
 #### Technical Considerations
 
+* **App-log level at startup:** the backend raises the `app.*` logger tree to INFO during startup while the root logger stays at WARNING — so Circuit's own operational status lines (WIF/OIDC auth mode, retention-scrub runs, reviewer-failure warnings) reach the log stream without turning on process-wide INFO noise from third-party libraries (httpx, asyncpg) or double-logging uvicorn's own loggers.
 * The notifier is a small async module inside the same Fly.io backend process as the dispatcher (PRD 4) — no new service, no queue, no cron in v1. This keeps it dependency-light and lag-free, at the cost of sharing the dispatcher's lifecycle (a hard crash that kills the process also kills any un-sent in-memory alerts; high-priority alerts emit synchronously-ish to narrow that window).
 * Emission must be strictly off the critical path: implemented as a fire-and-forget task so a slow or failing channel never adds latency to a user's review.
 * The distinction between *failure* and *correct-but-negative outcome* lives in the status semantics PRD 9 already defines (`no_findings` and `context_approved = False` are successes). PRD 11 depends on those semantics being honored; if PRD 9's enums change, PRD 11's filter list must change with them.

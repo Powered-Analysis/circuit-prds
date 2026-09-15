@@ -153,7 +153,6 @@ The follow-up input appears alongside the critique report after delivery — in 
 #### Outstanding Questions
 
 * **System prompt design** — needs drafting and testing across in-scope clarifications, out-of-scope redirects, no-findings explanations, and failed-reviewer acknowledgments. Fine-tuning will likely come from in-prompt examples (NB raised).
-* **Thinking-summary gating spike** — confirm Opus `thinking: {display: "summarized"}` returns substantive summaries (a real account of the reasoning process, not a thin restatement of the conclusion) before the `get_reviewer_thinking` tool ships; if the summaries are not substantive, defer the feature.
 * **Grounding validation** — zero fabricated findings in test sessions before launch.
 * **Multi-turn coherence** — test 5–10 turn conversations for consistency.
 * **Response length guidelines** — when is 2–3 sentences right vs. a longer explanation?
