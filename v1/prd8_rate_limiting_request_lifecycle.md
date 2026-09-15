@@ -46,15 +46,17 @@ This PRD defines Circuit's rate limiting system and request lifecycle for critiq
 
 * **rate_limits Table** (Priority: P0)
   * Dedicated table in Supabase Postgres keyed by `user_id` (PK, FK). Columns: `daily_limit` (int, default 10), `daily_used` (int, default 0), `last_reset` (date, UTC midnight).
-  * Backend increments `daily_used` on every accepted submission.
+  * Backend increments `daily_used` when a submission passes the rate check. The increment is a **reservation**, not a final charge — see Submission Handling for when it is refunded.
   * Operators can update `daily_limit` for any user via SQL; new value applies immediately (UI reflects on reload/submit).
 * **Submission Handling** (Priority: P0)
-  * On each critique attempt the backend queries `rate_limits`. If `daily_used >= daily_limit`: reject, write a `critique_log` row with `status = rate_limited`, return the inline rate-limit error (reset time + countdown; no operator/support directions — §Core Experience owns the copy). Otherwise increment and proceed.
+  * On each critique attempt the backend queries `rate_limits`. If `daily_used >= daily_limit`: reject, write a `critique_log` row with `status = rate_limited`, return the inline rate-limit error (reset time + countdown; no operator/support directions — §Core Experience owns the copy). Otherwise reserve a slot (increment) and proceed.
+  * The reserved slot is **refunded when the submission fails server-side before a report is delivered** — a context-reviewer execution failure (timeout, API error, schema error), an attachment `extraction_error`, all seven critique reviewers failing, or an unexpected server error. A failure window on Circuit's side must not consume the user's daily critiques. The refund is an atomic release matched to the reservation's captured UTC day-epoch (the `last_reset` value at reservation time), so a late-arriving refund never crosses a midnight boundary and decrements a newer day's live counter — if the row has moved past the reserved day, the refund no-ops.
+  * The reservation is **not** refunded for content rejections — a Gate 1 rejection happens before the rate check (no slot is ever reserved), and a context-reviewer rejection keeps the charge because the review ran and delivered its answer — nor for client disconnects.
   * Every attempt's rate-check outcome is logged to `critique_log`: `rate_limited` on a block, `in_progress` at critique fan-out (later `complete | partial_failure | failed`) on an accept. Attempts rejected before fan-out record their outcome on their own tables instead — Gate 1 rejections on `submissions` (`rejection_type`/`rejection_message`), context-reviewer rejections on `context_log` — matching the tech spec's request lifecycle and PRD 9's write-path ordering.
   * Concurrent submissions (browser race, multiple tabs): only the first is accepted. Backend enforces the cap atomically across tabs/processes; each losing attempt is captured as a `rate_limited` row in `critique_log`.
   * Submission rate limits apply per user per critique request. No separate limits for attachment uploads or chat agent turns.
 * **Request Lifecycle** (Priority: P0)
-  * Each critique attempt is an atomic transaction: check → increment or block → write to `critique_log`. Transaction failure midway must leave counter and log row consistent.
+  * Each critique attempt is an atomic transaction: check → reserve or block → write to `critique_log`. Transaction failure midway must leave counter and log row consistent. The refund of a reserved slot is likewise a single atomic statement, race-safe against concurrent increments and releases on the same row.
 * **Reset Logic** (Priority: P0)
   * The daily reset is **lazy and per-user**, folded into the same atomic check-and-increment statement: when a user's `last_reset` predates the current UTC date, their effective `daily_used` is treated as 0 and the row is reset atomically with that request's own increment (or with a read-only status check). No scheduled job is required for correctness — no user is ever over-blocked past midnight UTC, and the remaining-count display reflects the reset immediately.
   * Stale `daily_used` values sitting in rows for users who haven't returned since a UTC boundary are a tidiness artifact, not an error. The operator runbook documents a manual bulk-reset SQL statement for clearing them; a scheduled tidiness job may be added later but is not v1 scope.
@@ -87,7 +89,7 @@ First-time copy in the onboarding or submission interface (PRD 10) mentions the 
 
 * `rate_limits` is a small table — single write per critique attempt. Well within Supabase free tier even at hundreds of users.
 * Atomic check-and-increment is essential — implement via a single transactional SQL statement (e.g., `UPDATE ... WHERE daily_used < daily_limit RETURNING ...`) so concurrent submissions can't both pass the check. The lazy per-user reset lives inside this same statement, so the midnight-boundary race is resolved by the same atomicity.
-* Clock skew at UTC midnight is the main correctness risk; rely on transaction atomicity (with database sessions pinned to UTC so `CURRENT_DATE` resolves on the UTC calendar) rather than wall-clock checks.
+* Clock skew at UTC midnight is the main correctness risk; rely on transaction atomicity rather than wall-clock checks. Date anchoring is done in SQL, in the rate-limit statements themselves, via `(now() at time zone 'utc')::date` — the check, the lazy reset, and the refund all resolve on the UTC calendar regardless of session timezone or pooler mode. The session-level UTC pin on database connections is retained only as defense-in-depth, because session GUCs are not guaranteed under Supabase's transaction pooler; it is never the mechanism the statements depend on.
 * No historical rate-limit-event table needed in v1 — `critique_log` with `status = rate_limited` is sufficient for auditing.
 
 -----

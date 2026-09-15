@@ -128,7 +128,7 @@ Annotator UX: source-controlled corpus repo; editing a case is a git operation.
 * **`circuit/ground_truth_development.md`** — source of truth for corpus construction methodology.
 * **PromptLayer** — evaluation tooling for the offline harness: reviewer-prompt versioning, ground-truth corpus hosted as a version-pinned dataset, per-call tracing of eval runs (tagged with `harness_run_id`/`case_id`), and interactive scored batch-run and diff dashboards. Bridged to PRD 9's `prompts` registry via `prompt_hash`. Dev/CI-only — not in the production request path.
 * **Supabase Postgres** — SQL data source for the harness; authoritative scoring and prompt provenance.
-* **Anthropic API** — evaluation calls use the pinned production reviewer model (Opus, `effort: high`, per XC-4), identical to production.
+* **Anthropic API** — evaluation calls use the pinned production reviewer model (Opus at the configurable reviewer effort, v1 default `medium`, per XC-4), identical to production.
 
 ---
 #### Outstanding Questions
