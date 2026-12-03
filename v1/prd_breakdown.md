@@ -107,12 +107,12 @@ PRD 6: Computation-Native Reviewer Specifications, v1 Treatment (Categories 4–
 
 PRD 7: Evaluation Framework & Ground Truth Corpus
 
-* Designs the full system for evaluation, including a 35–45 test case corpus sourced using the Data Colada, PubPeer, Gelman's blog, and select textbooks.
-* Defines case composition: single-error isolation, co-occurrence cases, clean negatives, and near-miss adversarials.
-* Evaluation protocol is recall-primary: focus on identifying as many true errors as possible.
-* Specifies both internal (developer) and end-user reporting formats for evaluation results.
+* Builds the corpus from **minimal-edit pairs** of real AI-tool analyses (`circuit/samples/analyses/`): a verified one- or two-sentence edit injects or repairs exactly one rubric failure mode, so labels are known by construction — valid because v1 reviewers' rubrics judge the text, not the data.
+* Scores each reviewer as a binary detector on (analysis version × failure mode) units — a 2×2 per reviewer, recall-primary, precision secondary — counting a finding only if it addresses the edited passage.
+* Measures rubric adherence (Level 1) and explicitly not rubric validity (Level 2, a separate expert review).
+* Prompt iteration runs on a dev split in CI; a frozen held-out split, split by original analysis, is used only to promote a prompt version.
 * Evaluation harness runs as SQL queries against `reviewer_log`, enabled by PRD 4's per-reviewer persistence model.
-* Uses **PromptLayer** as the offline eval tooling layer — reviewer-prompt versioning, ground-truth corpus as a versioned dataset, eval-run tracing, and scoring/diff dashboards — sitting around (not replacing) the SQL scoring, and dev/CI-only (never in the production request path).
+* Severity, grounding, remedy, report-level stability, and chat-agent evaluation are TK.
 * Dependency Note: PRD 7 is a v1-roadmap deliverable outside the public-beta milestone. The beta ships with a manual smoke-test pass over a small example-case set in its place; corpus development is the first post-beta priority, since reviewer prompts have no objective quality signal until it exists.
 
 ---

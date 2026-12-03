@@ -139,7 +139,7 @@ Reviewers are invisible as discrete components. Findings render with `error_cate
 * **PRD 4a (Context Reviewer)** — output passed in-memory. Data Visualization may particularly benefit from `analysis_domain` (clinical vs. sales chart conventions).
 * **PRD 4b (Chat Agent)** — reads reasoning summaries. Each reviewer's `reasoning_summary` should explicitly address what could not be verified without the data.
 * **PRD 5 (Prose-Native Reviewers)** — sister PRD. Shared interface, contract, schema, taxonomy. Only difference is the limitation-aware prompt framing on these four reviewers.
-* **PRD 7 (Evaluation Framework)** — corpus must include labeled cases for each category. Data Visualization needs labeled misleading-chart examples (Data Colada, blog posts, textbook examples).
+* **PRD 7 (Evaluation Framework)** — the minimal-edit corpus covers each category's failure modes, drawn from these reviewer prompts. Data Visualization edits operate on figures: an original's chart is regenerated with a single injected defect (e.g., truncated axis) and paired with the unedited figure.
 * **PRD 9 (Data Logging & Privacy)** — defines `reviewer_log` storage; figures referenced via `submission_attachments`.
 * **PRD 10 (Web UI)** — renders the flat report-level disclaimer; per-finding limitation notes render as part of the standard finding card.
 * **Anthropic API** — direct call per reviewer. Multimodal for Data Visualization.

@@ -4,21 +4,21 @@
     "type": "split",
     "children": [
       {
-        "id": "19170b52de1e39fc",
+        "id": "64d0c19c3da47090",
         "type": "tabs",
         "children": [
           {
-            "id": "c5d702846d7138bd",
+            "id": "2bcedeb01e95e8ce",
             "type": "leaf",
             "state": {
               "type": "markdown",
               "state": {
-                "file": "v1/prd6_computation_reviewers.md",
+                "file": "tmp/interview_prep_plan.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "prd6_computation_reviewers"
+              "title": "interview_prep_plan"
             }
           }
         ]
@@ -96,7 +96,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "v1/prd6_computation_reviewers.md",
+                "file": "tmp/interview_prep_prompt.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -185,13 +185,23 @@
       "bases:Create new base": false
     }
   },
-  "active": "c5d702846d7138bd",
+  "active": "2bcedeb01e95e8ce",
   "lastOpenFiles": [
+    "PRINCIPLES.md",
+    "v1/prd7_eval_framework_ground_truth_corpus.md",
+    "tmp/interview_prep_plan.md",
+    "tmp/interview_prep_prompt.md",
+    "v1/prd10_web_application_ui.md",
+    "Untitled.base",
     "v1/prd5_prose_reviewers.md",
+    "2026-12-02.md",
+    "tmp",
+    "v1/prd6_computation_reviewers.md",
+    "template_library/circuit_prd_template.md",
+    "template_library/technical_design_document.md",
+    "template_library/user_testing_plan.md",
     "v1/prd3_report_output_format_severity_taxonomy.md",
     "scripts/team/verify-agent-output.sh",
-    "v1/prd7_eval_framework_ground_truth_corpus.md",
-    "v1/prd6_computation_reviewers.md",
     "v1/prd4b_chat_agent.md",
     "v1/prd4a_context_reviewer.md",
     "scripts/team/slack-post.sh",

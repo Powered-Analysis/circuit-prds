@@ -34,7 +34,6 @@ Circuit v1 is a single-container web application deployed on Fly.io, hosting bot
 
 * Supabase: Manages authentication (email+password and Google OAuth via Supabase Auth, per PRD 1; session management), user data, file storage, and activity logging in Postgres.
 * Anthropic API: Powers all LLM calls (context reviewer, 7 critique reviewers, chat agent). Called directly by the Python backend — no SDK orchestrator layer.
-* PromptLayer (eval/dev/CI only): Evaluation tooling for the PRD 7 offline harness — reviewer-prompt versioning, ground-truth corpus hosted as a version-pinned dataset, per-call eval-run tracing, and scoring/diff dashboards. Never in the production request path, so A-4's production-runtime guarantee (Anthropic + Supabase only) is preserved.
 
 ### Component Diagram (described)
 
@@ -45,7 +44,6 @@ Browser (User)
       Backend (async Python dispatcher + reviewer functions + chat agent)
         → External APIs:
             Anthropic API (direct LLM calls for all reviewers + chat)
-            PromptLayer (eval/dev/CI only — reviewer-prompt versioning, ground-truth corpus dataset, eval-run tracing + scoring dashboards; not in the production request path — PRD 7)
             Supabase Auth (email+password + Google OAuth / session)
             Supabase Postgres (submissions, submission_text, critique_log, context_log, submission_attachments, reviewer_log, chat_log, user_feedback, prompts, user_profiles, rate limits)
             Supabase Storage (figure and report file uploads)
@@ -461,14 +459,13 @@ There are **two logically distinct SSE streams with two transports**, because th
 * SUPABASE_PUBLISHABLE_KEY: Used by frontend for public (client-side) Supabase calls (`sb_publishable_…` — Supabase's current key type, replacing the legacy `anon` key).
 * SUPABASE_SECRET_KEY: Used by backend for privileged Supabase API operations (auth administration per PRD 1, and server-side Supabase Storage uploads per PRD 9a — the backend uploads attachment bytes and report HTML directly from the Fly container to Storage; no browser-facing signed upload URL is issued, matching the component diagram) — not for ordinary Postgres reads/writes, which go direct over DATABASE_URL (`sb_secret_…`, replacing the legacy `service_role` key; it also rejects browser `User-Agent`s).
 * CORS_ALLOWED_ORIGINS (non-secret): comma-separated CORS origin allowlist. Defaults fail-closed to the production app origin (`https://beta.getcircuit.app`); an empty value blocks all cross-origin callers rather than reopening to `*`. The `getcircuit.app` / `www.getcircuit.app` landing page never calls the API and is not in the allowlist. Only needs setting for cross-origin local dev (Vite dev server, `file://` test harness — see `backend/.env.example`); the prod SPA is served same-origin and needs no entry.
-* PROMPTLAYER_API_KEY: Eval/dev/CI only — used by the PRD 7 evaluation harness for reviewer-prompt versioning, corpus dataset access, and eval-run tracing. Not set in (and not required by) the production serving environment.
 * Any frontend variables needed for connecting UI to backend.
 
 Secret management: Fly.io secrets vault (fly secrets set) is the default. No secrets in version control. Rotation policy to be documented.
 
 TODOs:
 
-* Production runtime requires only Anthropic credentials (static key or WIF federation identifiers) + Supabase keys (A-4). The **offline evaluation loop (PRD 7)** additionally uses **PromptLayer** (`PROMPTLAYER_API_KEY`), scoped to the dev/CI environment — it is never in the production serving path, so A-4's production-runtime guarantee is preserved.
+* Production runtime requires only Anthropic credentials (static key or WIF federation identifiers) + Supabase keys (A-4). The offline evaluation harness (PRD 7) runs in dev/CI against the same Anthropic and Supabase credentials and adds no production dependency.
 * Environment strategy: one production environment plus dev/staging branches (A-3).
 
 ---
@@ -496,6 +493,6 @@ All architecture choices in v1 should explicitly avoid blocking these upgrade pa
 
 None currently open for the architecture itself (Supabase backup posture is tracked as Q9-4 under PRD 9).
 
-Resolved (no longer open): Fly.io org and app names recorded under Hosting and Deployment above (A-1); custom domain = **`beta.getcircuit.app`** (A-5) — the app lives on the `beta` subdomain; the apex `getcircuit.app` and `www.getcircuit.app` serve the separate Framer marketing landing page and are DNS-managed independently of Fly. Registrar DNS and the Fly TLS cert for `beta` are provisioned on the production app `circuit-app` (prod deploy runbook § 0), which begins serving once C15 deploys a Machine there; SSE event structure and payload format (XC-6) — see the **SSE Event Contract** under Streaming Architecture above, including the streaming→report transition; reviewers' model = Opus for all reviewers at the configurable reviewer effort (v1 default `medium`, with a low-effort fallback on the single post-timeout retry) (XC-4); no system-wide spend ceiling / CAPTCHA / domain restriction in v1 (XC-5); environment strategy = one production + dev/staging branches (A-3); no additional third-party keys in the production runtime beyond Anthropic + Supabase (A-4) — the offline eval harness (PRD 7) adds PromptLayer, dev/CI-only; frontend framework = Vite + React + TypeScript + Tailwind (A-6 / Q10-1); v1 free tier assumed sufficient for ~50 concurrent users (A-2).
+Resolved (no longer open): Fly.io org and app names recorded under Hosting and Deployment above (A-1); custom domain = **`beta.getcircuit.app`** (A-5) — the app lives on the `beta` subdomain; the apex `getcircuit.app` and `www.getcircuit.app` serve the separate Framer marketing landing page and are DNS-managed independently of Fly. Registrar DNS and the Fly TLS cert for `beta` are provisioned on the production app `circuit-app` (prod deploy runbook § 0), which begins serving once C15 deploys a Machine there; SSE event structure and payload format (XC-6) — see the **SSE Event Contract** under Streaming Architecture above, including the streaming→report transition; reviewers' model = Opus for all reviewers at the configurable reviewer effort (v1 default `medium`, with a low-effort fallback on the single post-timeout retry) (XC-4); no system-wide spend ceiling / CAPTCHA / domain restriction in v1 (XC-5); environment strategy = one production + dev/staging branches (A-3); no additional third-party keys in the production runtime beyond Anthropic + Supabase (A-4); frontend framework = Vite + React + TypeScript + Tailwind (A-6 / Q10-1); v1 free tier assumed sufficient for ~50 concurrent users (A-2).
 
 ---

@@ -127,7 +127,7 @@ The three reviewers are invisible to users as discrete components. The user sees
 * **PRD 4a (Context Reviewer)** — output handed to each reviewer as user-prompt context (in-memory from the dispatcher).
 * **PRD 4b (Chat Agent)** — reads each reviewer's `reasoning_summary` as Phase 3 session context.
 * **PRD 6 (Computation-Native Reviewers)** — shares the same interface, structured output contract, schema, and `reviewer_log` write path; differs only in that PRD 6 reviewers add per-finding limitation framing. Whatever prompt patterns converge here should be reused.
-* **PRD 7 (Evaluation Framework)** — runs SQL queries against `reviewer_log` to compute per-reviewer recall, precision, F1 against the ground-truth corpus. Corpus must include single-error, co-occurrence, and adversarial cases per category.
+* **PRD 7 (Evaluation Framework)** — runs SQL queries against `reviewer_log` to score each reviewer as a binary detector (recall-primary, precision secondary) on minimal-edit pairs of AI-generated analyses. The failure-mode lists in each reviewer prompt are the source of PRD 7's edit catalog, and the prompt's severity anchors are the source of each case's expected severity.
 * **PRD 9 (Data Logging & Privacy)** — defines `reviewer_log` schema, write timing, and retention.
 * **Anthropic API** — direct call per reviewer; native structured outputs (`output_config.format`) enforce schema structure; Pydantic enforces semantic conformance.
 
